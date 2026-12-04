@@ -45,8 +45,7 @@ class ReporteSimpleView extends StatelessWidget {
               for (final cn in reporte.contornos)
                 Chip(
                   visualDensity: VisualDensity.compact,
-                  label: Text(
-                      '${cn.nombre} x ${fmtNumCierre(cn.cantidad)}',
+                  label: Text('${cn.nombre} x ${fmtNumCierre(cn.cantidad)}',
                       style: const TextStyle(fontSize: 12)),
                 ),
             ],
@@ -60,12 +59,14 @@ class ReporteSimpleView extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('TOTAL GENERAL',
-                  style: texto.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onPrimaryContainer)),
+              Expanded(
+                child: Text('TOTAL GENERAL',
+                    style: texto.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onPrimaryContainer)),
+              ),
+              const SizedBox(width: 8),
               Text('\$${fmtNumCierre(reporte.totalGeneral)}',
                   style: texto.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -133,32 +134,74 @@ class _CategoriaCard extends StatelessWidget {
                 for (final l in items)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(l.nombre,
-                              style: texto.bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w500)),
-                        ),
-                        SizedBox(
-                          width: 110,
-                          child: Text(
-                            '${fmtNumCierre(l.cantidad)} x \$${fmtNumCierre(l.precioUnitario)}',
-                            textAlign: TextAlign.right,
-                            style: texto.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 70,
-                          child: Text(
-                            '\$${fmtNumCierre(l.total)}',
-                            textAlign: TextAlign.right,
-                            style: texto.bodyMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compacto = constraints.maxWidth < 360;
+                        final detalle =
+                            '${fmtNumCierre(l.cantidad)} x \$${fmtNumCierre(l.precioUnitario)}';
+                        final total = '\$${fmtNumCierre(l.total)}';
+                        if (compacto) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l.nombre,
+                                style: texto.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      detalle,
+                                      style: texto.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    total,
+                                    style: texto.bodyMedium
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l.nombre,
+                                style: texto.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              flex: 0,
+                              child: Text(
+                                detalle,
+                                textAlign: TextAlign.right,
+                                style: texto.bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 72,
+                              child: Text(
+                                total,
+                                textAlign: TextAlign.right,
+                                style: texto.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
               ],

@@ -14,10 +14,8 @@ class ReporteDetalladoView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (reporte.desgloses.isEmpty) {
       return Text('Sin desglose de ingredientes registrado',
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant));
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant));
     }
     return Column(
       children: [
@@ -40,18 +38,10 @@ class _IngredienteCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
 
-    final resumen = Row(
-      children: [
-        Expanded(
-          child: Text(d.ingrediente,
-              style:
-                  texto.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-        ),
-        Text('Consumido: ${fmtNumCierre(d.totalConsumido)}',
-            style:
-                texto.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-        const SizedBox(width: 12),
-        Container(
+    final resumen = LayoutBuilder(
+      builder: (context, constraints) {
+        final compacto = constraints.maxWidth < 360;
+        final stock = Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
@@ -60,8 +50,40 @@ class _IngredienteCard extends StatelessWidget {
           child: Text('Stock ${fmtNumCierre(d.stockFinal)}',
               style: texto.labelSmall
                   ?.copyWith(color: scheme.onSecondaryContainer)),
-        ),
-      ],
+        );
+        final consumido = Text('Consumido: ${fmtNumCierre(d.totalConsumido)}',
+            style: texto.bodySmall?.copyWith(color: scheme.onSurfaceVariant));
+        if (compacto) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(d.ingrediente,
+                  style:
+                      texto.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [consumido, stock],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(
+              child: Text(d.ingrediente,
+                  style:
+                      texto.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(width: 8),
+            Flexible(flex: 0, child: consumido),
+            const SizedBox(width: 12),
+            stock,
+          ],
+        );
+      },
     );
 
     if (d.usos.isEmpty) {
@@ -80,8 +102,7 @@ class _IngredienteCard extends StatelessWidget {
         shape: const Border(),
         title: resumen,
         dense: true,
-        childrenPadding:
-            const EdgeInsets.only(left: 16, right: 12, bottom: 10),
+        childrenPadding: const EdgeInsets.only(left: 16, right: 12, bottom: 10),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final u in d.usos)
@@ -90,9 +111,9 @@ class _IngredienteCard extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text('· ${u.plato}',
-                        style: texto.bodySmall),
+                    child: Text('· ${u.plato}', style: texto.bodySmall),
                   ),
+                  const SizedBox(width: 8),
                   Text(fmtNumCierre(u.cantidad),
                       style: texto.bodySmall
                           ?.copyWith(fontWeight: FontWeight.w600)),
