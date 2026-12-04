@@ -69,14 +69,33 @@ class HabitacionTile extends StatelessWidget {
     final info =
         [habitacion.piso, habitacion.tipo].whereType<String>().join(' · ');
 
+    // Con deuda pendiente toda la tarjeta se pinta de amarillo intenso para
+    // no confundirse con el naranja de "reservada". El texto usa una tinta
+    // oscura para mantener contraste sobre el amarillo.
+    final tieneDeuda = deudaPendiente != null;
+    final amarillo = appColor(context, 'deuda');
+    final tinta = tieneDeuda ? appColor(context, 'on_deuda') : scheme.onSurface;
+    final tintaSuave = tieneDeuda
+        ? appColor(context, 'on_deuda').withValues(alpha: 0.75)
+        : scheme.onSurfaceVariant;
+    final colorEtiqueta = tieneDeuda ? appColor(context, 'deuda_borde') : color;
+    final borde = tieneDeuda
+        ? appColor(context, 'deuda_borde').withValues(alpha: 0.75)
+        : color.withValues(alpha: 0.60);
+
     return Material(
-      color: Color.alphaBlend(
-        color.withValues(alpha: 0.10),
-        scheme.surfaceContainer,
-      ),
+      color: tieneDeuda
+          ? Color.alphaBlend(
+              amarillo.withValues(alpha: 0.82),
+              scheme.surfaceContainer,
+            )
+          : Color.alphaBlend(
+              color.withValues(alpha: 0.10),
+              scheme.surfaceContainer,
+            ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: color.withValues(alpha: 0.60), width: 1.3),
+        side: BorderSide(color: borde, width: 1.3),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -95,14 +114,21 @@ class HabitacionTile extends StatelessWidget {
                       Container(
                         width: 9,
                         height: 9,
-                        decoration:
-                            BoxDecoration(color: color, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: tieneDeuda
+                              ? appColor(context, 'deuda_borde')
+                              : color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           'HAB ${habitacion.numero}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: tinta,
+                          ),
                         ),
                       ),
                     ],
@@ -112,7 +138,10 @@ class HabitacionTile extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.16),
+                      color: tieneDeuda
+                          ? appColor(context, 'on_deuda')
+                              .withValues(alpha: 0.10)
+                          : color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
@@ -122,7 +151,7 @@ class HabitacionTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: color,
+                        color: colorEtiqueta,
                       ),
                     ),
                   ),
@@ -133,7 +162,9 @@ class HabitacionTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: restantes < 0 ? scheme.error : color,
+                        color: restantes < 0
+                            ? scheme.error
+                            : (tieneDeuda ? tinta : color),
                       ),
                     ),
                   ],
@@ -143,8 +174,7 @@ class HabitacionTile extends StatelessWidget {
                       info.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 11, color: scheme.onSurfaceVariant),
+                      style: TextStyle(fontSize: 11, color: tintaSuave),
                     ),
                   ],
                   if (deudaPendiente != null) ...[
@@ -152,7 +182,7 @@ class HabitacionTile extends StatelessWidget {
                     Row(
                       children: [
                         Icon(Icons.receipt_long_outlined,
-                            size: 13, color: appColor(context, 'warning')),
+                            size: 13, color: colorEtiqueta),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -162,7 +192,7 @@ class HabitacionTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: appColor(context, 'warning'),
+                              color: colorEtiqueta,
                             ),
                           ),
                         ),
@@ -174,7 +204,10 @@ class HabitacionTile extends StatelessWidget {
                     Row(
                       children: [
                         Icon(Icons.logout,
-                            size: 13, color: appColor(context, 'info')),
+                            size: 13,
+                            color: tieneDeuda
+                                ? colorEtiqueta
+                                : appColor(context, 'info')),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -184,7 +217,9 @@ class HabitacionTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: appColor(context, 'info'),
+                              color: tieneDeuda
+                                  ? colorEtiqueta
+                                  : appColor(context, 'info'),
                             ),
                           ),
                         ),
@@ -197,7 +232,7 @@ class HabitacionTile extends StatelessWidget {
                       Icon(
                         Icons.people_outline,
                         size: 13,
-                        color: scheme.onSurfaceVariant,
+                        color: tintaSuave,
                       ),
                       const SizedBox(width: 4),
                       Expanded(
@@ -207,7 +242,7 @@ class HabitacionTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
-                            color: scheme.onSurfaceVariant,
+                            color: tintaSuave,
                           ),
                         ),
                       ),
@@ -222,7 +257,11 @@ class HabitacionTile extends StatelessWidget {
             right: 6,
             child: PopupMenuButton<String>(
               tooltip: 'Cambiar estado de la habitación',
-              icon: const Icon(Icons.more_vert, size: 20),
+              icon: Icon(
+                Icons.more_vert,
+                size: 20,
+                color: tieneDeuda ? tinta : null,
+              ),
               onSelected: (estado) {
                 if (estado == habitacion.estado) return;
                 onCambiarEstado((habitacion: habitacion, estado: estado));
