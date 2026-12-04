@@ -76,10 +76,8 @@ class HabitacionTile extends StatelessWidget {
     final tieneDeuda = deudaPendiente != null;
     final esOscuro = Theme.of(context).brightness == Brightness.dark;
     final colorDeuda = appColor(context, 'deuda');
-    final textoDeuda = appColor(context, 'deuda_borde');
     final tinta = scheme.onSurface;
     final tintaSuave = scheme.onSurfaceVariant;
-    final colorEtiqueta = tieneDeuda ? textoDeuda : color;
     final borde = tieneDeuda
         ? colorDeuda.withValues(alpha: 0.90)
         : color.withValues(alpha: 0.60);
@@ -178,7 +176,7 @@ class HabitacionTile extends StatelessWidget {
                     Row(
                       children: [
                         Icon(Icons.receipt_long_outlined,
-                            size: 13, color: colorEtiqueta),
+                            size: 13, color: scheme.error),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -188,7 +186,7 @@ class HabitacionTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: colorEtiqueta,
+                              color: scheme.error,
                             ),
                           ),
                         ),

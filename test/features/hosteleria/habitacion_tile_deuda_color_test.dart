@@ -109,6 +109,10 @@ void main() {
       (chip.decoration as BoxDecoration).color,
       appColor(context, 'deuda_chip'),
     );
+
+    // El monto de la deuda se resalta en rojo.
+    final deuda = tester.widget<Text>(find.textContaining('Deuda '));
+    expect(deuda.style?.color, scheme.error);
   });
 
   testWidgets('una reservada sin deuda no usa el amarillo de deuda',
