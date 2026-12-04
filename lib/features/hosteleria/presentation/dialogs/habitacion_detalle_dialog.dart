@@ -7,6 +7,7 @@ import '../../data/hosteleria_repository.dart';
 import '../widgets/cuentas_estancia_card.dart';
 import '../widgets/habitacion_detalle_cards.dart';
 import '../widgets/observacion_estancia_card.dart';
+import '../widgets/personas_estancia_card.dart';
 import 'checkin_reserva_dialog.dart';
 import 'pagar_cuenta_dialog.dart';
 
@@ -148,9 +149,11 @@ class _HabitacionDetalleDialogState extends State<HabitacionDetalleDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (r != null)
-          ReservaDetalleCard(habitacion: hab, reserva: r)
-        else
+        if (r != null) ...[
+          ReservaDetalleCard(habitacion: hab, reserva: r),
+          const SizedBox(height: 12),
+          PersonasEstanciaCard(reserva: r, repo: widget.repo),
+        ] else
           EstadoDetalleCard(habitacion: hab),
         if (ocupada) ...[
           const SizedBox(height: 12),
