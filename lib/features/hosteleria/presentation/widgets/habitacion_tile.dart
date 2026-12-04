@@ -71,16 +71,14 @@ class HabitacionTile extends StatelessWidget {
 
     // La deuda usa el mismo estilo de tarjeta que las demás (fondo tenue y
     // borde de color), pero en amarillo para no confundirse con el naranja
-    // de "reservada". El texto usa el tono oscuro/claro del tema para
-    // mantener contraste.
+    // de "reservada". El contenido mantiene los colores de texto del tema
+    // para que no se confunda con el fondo.
     final tieneDeuda = deudaPendiente != null;
     final esOscuro = Theme.of(context).brightness == Brightness.dark;
     final colorDeuda = appColor(context, 'deuda');
     final textoDeuda = appColor(context, 'deuda_borde');
-    final tinta = tieneDeuda ? textoDeuda : scheme.onSurface;
-    final tintaSuave = tieneDeuda
-        ? textoDeuda.withValues(alpha: 0.78)
-        : scheme.onSurfaceVariant;
+    final tinta = scheme.onSurface;
+    final tintaSuave = scheme.onSurfaceVariant;
     final colorEtiqueta = tieneDeuda ? textoDeuda : color;
     final borde = tieneDeuda
         ? colorDeuda.withValues(alpha: 0.70)
@@ -162,9 +160,7 @@ class HabitacionTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: restantes < 0
-                            ? scheme.error
-                            : (tieneDeuda ? tinta : color),
+                        color: restantes < 0 ? scheme.error : color,
                       ),
                     ),
                   ],
@@ -204,10 +200,7 @@ class HabitacionTile extends StatelessWidget {
                     Row(
                       children: [
                         Icon(Icons.logout,
-                            size: 13,
-                            color: tieneDeuda
-                                ? colorEtiqueta
-                                : appColor(context, 'info')),
+                            size: 13, color: appColor(context, 'info')),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -217,9 +210,7 @@ class HabitacionTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: tieneDeuda
-                                  ? colorEtiqueta
-                                  : appColor(context, 'info'),
+                              color: appColor(context, 'info'),
                             ),
                           ),
                         ),
@@ -257,11 +248,7 @@ class HabitacionTile extends StatelessWidget {
             right: 6,
             child: PopupMenuButton<String>(
               tooltip: 'Cambiar estado de la habitación',
-              icon: Icon(
-                Icons.more_vert,
-                size: 20,
-                color: tieneDeuda ? tinta : null,
-              ),
+              icon: const Icon(Icons.more_vert, size: 20),
               onSelected: (estado) {
                 if (estado == habitacion.estado) return;
                 onCambiarEstado((habitacion: habitacion, estado: estado));
