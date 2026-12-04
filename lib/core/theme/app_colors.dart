@@ -36,8 +36,8 @@ class AppColors {
     // Amarillo para estancias con deuda pendiente: mismo tratamiento de
     // tarjeta que el resto (fondo tenue + borde de color), pero en amarillo
     // para distinguirse del naranja de "reservada".
-    'deuda': '#FFC400',
-    'deuda_borde': '#8A6D00',
+    'deuda': '#F4FF00',
+    'deuda_borde': '#6B7000',
     // Azul claro para estancias por horas (OP).
     'light_blue': '#81D4FA',
     'white': '#FFFFFF',
@@ -90,8 +90,8 @@ class AppColors {
     // Amarillo para estancias con deuda pendiente: mismo tratamiento de
     // tarjeta que el resto (fondo tenue + borde de color), pero en amarillo
     // para distinguirse del naranja de "reservada".
-    'deuda': '#FFD600',
-    'deuda_borde': '#FFE082',
+    'deuda': '#F4FF00',
+    'deuda_borde': '#F4FF00',
     // En tema claro se usa un azul más oscuro para mantener contraste sobre
     // la tarjeta blanca.
     'light_blue': '#0288D1',
