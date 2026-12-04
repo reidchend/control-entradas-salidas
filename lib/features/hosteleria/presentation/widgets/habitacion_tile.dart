@@ -69,23 +69,29 @@ class HabitacionTile extends StatelessWidget {
     final info =
         [habitacion.piso, habitacion.tipo].whereType<String>().join(' · ');
 
-    // Con deuda pendiente la tarjeta se pinta de amarillo suave para no
-    // confundirse con el naranja de "reservada" sin tapar el contenido. El
-    // texto usa la tinta definida por el tema para mantener contraste.
+    // La deuda usa el mismo estilo de tarjeta que las demás (fondo tenue y
+    // borde de color), pero en amarillo para no confundirse con el naranja
+    // de "reservada". El texto usa el tono oscuro/claro del tema para
+    // mantener contraste.
     final tieneDeuda = deudaPendiente != null;
-    final tinta =
-        tieneDeuda ? appColor(context, 'deuda_texto') : scheme.onSurface;
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    final colorDeuda = appColor(context, 'deuda');
+    final textoDeuda = appColor(context, 'deuda_borde');
+    final tinta = tieneDeuda ? textoDeuda : scheme.onSurface;
     final tintaSuave = tieneDeuda
-        ? appColor(context, 'deuda_texto').withValues(alpha: 0.78)
+        ? textoDeuda.withValues(alpha: 0.78)
         : scheme.onSurfaceVariant;
-    final colorEtiqueta = tieneDeuda ? appColor(context, 'deuda_borde') : color;
+    final colorEtiqueta = tieneDeuda ? textoDeuda : color;
     final borde = tieneDeuda
-        ? appColor(context, 'deuda_borde').withValues(alpha: 0.75)
+        ? colorDeuda.withValues(alpha: 0.70)
         : color.withValues(alpha: 0.60);
 
     return Material(
       color: tieneDeuda
-          ? appColor(context, 'deuda_fondo')
+          ? Color.alphaBlend(
+              colorDeuda.withValues(alpha: esOscuro ? 0.18 : 0.30),
+              scheme.surfaceContainer,
+            )
           : Color.alphaBlend(
               color.withValues(alpha: 0.10),
               scheme.surfaceContainer,
@@ -112,9 +118,7 @@ class HabitacionTile extends StatelessWidget {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: tieneDeuda
-                              ? appColor(context, 'deuda_borde')
-                              : color,
+                          color: tieneDeuda ? textoDeuda : color,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -136,8 +140,7 @@ class HabitacionTile extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: tieneDeuda
-                          ? appColor(context, 'deuda_texto')
-                              .withValues(alpha: 0.10)
+                          ? colorDeuda.withValues(alpha: 0.20)
                           : color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
                     ),

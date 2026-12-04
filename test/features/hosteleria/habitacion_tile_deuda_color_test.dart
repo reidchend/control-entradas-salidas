@@ -64,7 +64,7 @@ void main() {
     return material.color!;
   }
 
-  testWidgets('la deuda pendiente pinta la tarjeta de amarillo suave',
+  testWidgets('la deuda pendiente usa el estilo de tarjeta con acento amarillo',
       (tester) async {
     final conDeuda = await colorDeFondo(
       tester,
@@ -72,16 +72,24 @@ void main() {
       deuda: 1234.56,
     );
     final context = tester.element(find.byType(HabitacionTile));
+    final scheme = Theme.of(context).colorScheme;
 
-    // Fondo amarillo suave definido por el tema (no el naranja de reservada).
-    expect(conDeuda, appColor(context, 'deuda_fondo'));
+    // Mismo tratamiento que las demás tarjetas: fondo tenue + borde de color,
+    // pero en amarillo (no el naranja de reservada).
+    expect(
+      conDeuda,
+      Color.alphaBlend(
+        appColor(context, 'deuda').withValues(alpha: 0.30),
+        scheme.surfaceContainer,
+      ),
+    );
     expect(conDeuda.r, greaterThan(0.9));
-    expect(conDeuda.g, greaterThan(0.8));
-    expect(conDeuda.b, lessThan(0.75));
+    expect(conDeuda.g, greaterThan(0.85));
+    expect(conDeuda.b, lessThan(0.8));
 
     // El texto de la habitación conserva contraste sobre el amarillo.
     final hab = tester.widget<Text>(find.text('HAB 03'));
-    expect(hab.style?.color, appColor(context, 'deuda_texto'));
+    expect(hab.style?.color, appColor(context, 'deuda_borde'));
   });
 
   testWidgets('una reservada sin deuda no usa el amarillo de deuda',

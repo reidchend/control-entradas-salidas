@@ -33,13 +33,11 @@ class AppColors {
     'warning': '#FFB74D',
     'error': '#FF6B6B',
     'info': '#4DD0E1',
-    // Amarillo suave para estancias con deuda pendiente: se distingue del
-    // naranja de "reservada" sin tapar el contenido. `deuda_texto` y
-    // `deuda_borde` garantizan contraste sobre el fondo.
-    'deuda': '#FFD600',
-    'deuda_fondo': '#4A3D00',
-    'deuda_texto': '#FFE57F',
-    'deuda_borde': '#FFD54F',
+    // Amarillo para estancias con deuda pendiente: mismo tratamiento de
+    // tarjeta que el resto (fondo tenue + borde de color), pero en amarillo
+    // para distinguirse del naranja de "reservada".
+    'deuda': '#FFC400',
+    'deuda_borde': '#8A6D00',
     // Azul claro para estancias por horas (OP).
     'light_blue': '#81D4FA',
     'white': '#FFFFFF',
@@ -89,13 +87,11 @@ class AppColors {
     'warning': '#F57C00',
     'error': '#D32F2F',
     'info': '#0288D1',
-    // Amarillo suave para estancias con deuda pendiente: se distingue del
-    // naranja de "reservada" sin tapar el contenido. `deuda_texto` y
-    // `deuda_borde` garantizan contraste sobre el fondo.
+    // Amarillo para estancias con deuda pendiente: mismo tratamiento de
+    // tarjeta que el resto (fondo tenue + borde de color), pero en amarillo
+    // para distinguirse del naranja de "reservada".
     'deuda': '#FFD600',
-    'deuda_fondo': '#FFEE9C',
-    'deuda_texto': '#2E2600',
-    'deuda_borde': '#B58900',
+    'deuda_borde': '#FFE082',
     // En tema claro se usa un azul más oscuro para mantener contraste sobre
     // la tarjeta blanca.
     'light_blue': '#0288D1',
