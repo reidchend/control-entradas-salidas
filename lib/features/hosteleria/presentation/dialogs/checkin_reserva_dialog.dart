@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/hosteleria_models.dart';
 import '../../../../core/models/pos_models.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formato_moneda.dart';
+import '../../data/cuenta_models.dart';
 import '../../data/hosteleria_repository.dart';
+import '../../data/metodo_pago_models.dart';
 import '../forms/huesped_draft.dart';
 import 'acompanante_dialog.dart';
 import 'vehiculo_dialog.dart';
@@ -77,9 +80,23 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   late DateTime _salida;
   ModalidadEstancia _modalidad = ModalidadEstancia.noche;
   int _bloqueHoras = 3;
+  int _noches = 1;
   bool _cargado = false;
   bool _guardando = false;
   String _error = '';
+
+  /// 1 = datos de los clientes; 2 = pago de la habitación (solo check-in).
+  int _paso = 1;
+  bool _cargandoPago = false;
+  List<MetodoPago> _metodosPago = const [MetodoPago.efectivoPorDefecto];
+  String _metodoPago = MetodoPago.efectivo;
+  final TextEditingController _montoCtrl = TextEditingController();
+  double _costoHabitacion = 0;
+
+  /// Saldos pendientes de estancias anteriores del titular.
+  List<CuentaItem> _pendientesAnteriores = const [];
+  bool _usarSaldoFavor = false;
+  final Set<int> _deudasAnterioresSeleccionadas = <int>{};
   bool _buscandoDocumento = false;
 
   /// `true` si el error actual proviene del buscador de documento y debe
@@ -103,6 +120,40 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   int _formVersion = 0;
 
   bool get _ocupaAhora => widget.modo != CheckinModo.reserva;
+  bool get _esCheckin => widget.modo != CheckinModo.reserva;
+
+  MetodoPago get _metodoSeleccionado => _metodosPago.firstWhere(
+        (m) => m.codigo == _metodoPago,
+        orElse: () => MetodoPago.efectivoPorDefecto,
+      );
+
+  double get _montoRecibido =>
+      double.tryParse(_montoCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+
+  Iterable<CuentaItem> get _deudasAnteriores =>
+      _pendientesAnteriores.where((c) => c.esDeuda && c.saldoPendiente > 0.005);
+
+  double get _deudaAnterior => _deudasAnteriores
+      .where((c) => _deudasAnterioresSeleccionadas.contains(c.id))
+      .fold(0.0, (sum, c) => sum + c.saldoPendiente);
+
+  double get _favorAnterior => _pendientesAnteriores
+      .where((c) => c.esFavor)
+      .fold(0.0, (sum, c) => sum + c.saldoPendiente);
+
+  /// Monto que debe cubrirse con efectivo en el paso 2.
+  double get _totalAPagar {
+    final base = _modalidad == ModalidadEstancia.noche
+        ? _costoHabitacion * (_noches < 1 ? 1 : _noches)
+        : _costoHabitacion;
+    final total =
+        base + _deudaAnterior - (_usarSaldoFavor ? _favorAnterior : 0);
+    return total < 0 ? 0 : total;
+  }
+
+  double get _costoEstanciaActual => _modalidad == ModalidadEstancia.noche
+      ? _costoHabitacion * (_noches < 1 ? 1 : _noches)
+      : _costoHabitacion;
 
   int get _capacidad => _habitacion?.maxPersonas ?? 1;
   int get _personas => 1 + _acompanantes.length;
@@ -140,6 +191,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   void dispose() {
     _docCtrl.dispose();
     _docFocus.dispose();
+    _montoCtrl.dispose();
     super.dispose();
   }
 
@@ -157,6 +209,10 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       _salida = r.fechaSalida;
       _modalidad = r.modalidad;
       _bloqueHoras = r.bloqueHoras ?? 3;
+      final diff = _salida
+          .difference(DateTime(_ingreso.year, _ingreso.month, _ingreso.day))
+          .inDays;
+      _noches = diff < 1 ? 1 : diff;
       try {
         var huesped = widget.titularExistente;
         huesped ??= await widget.repo.getHuespedById(r.huespedId);
@@ -246,12 +302,16 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
 
   Future<void> _agregarAcompanante() async {
     if (!_puedeAgregar) return;
-    final d = await showAcompananteDialog(context);
+    final d = await showAcompananteDialog(context, repo: widget.repo);
     if (d != null) setState(() => _acompanantes.add(d));
   }
 
   Future<void> _editarAcompanante(int i) async {
-    final d = await showAcompananteDialog(context, inicial: _acompanantes[i]);
+    final d = await showAcompananteDialog(
+      context,
+      repo: widget.repo,
+      inicial: _acompanantes[i],
+    );
     if (d != null) setState(() => _acompanantes[i] = d);
   }
 
@@ -267,7 +327,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
 
   Future<void> _fecha(bool ingreso) async {
     final base = ingreso ? _ingreso : _salida;
-    final primera = ingreso ? DateTime.now() : _ingreso.add(const Duration(days: 1));
+    final primera =
+        ingreso ? DateTime.now() : _ingreso.add(const Duration(days: 1));
     final d = await showDatePicker(
       context: context,
       initialDate: base.isAfter(primera) ? base : primera,
@@ -278,13 +339,30 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     setState(() {
       if (ingreso) {
         _ingreso = d;
-        if (_salida.isBefore(d.add(const Duration(days: 1)))) {
-          _salida = d.add(const Duration(days: 1));
-        }
+        _syncSalidaDesdeNoches();
       } else {
         _salida = d;
+        _syncNochesDesdeSalida();
       }
     });
+  }
+
+  void _syncSalidaDesdeNoches() {
+    if (_modalidad == ModalidadEstancia.horas) return;
+    final inDate = DateTime(_ingreso.year, _ingreso.month, _ingreso.day);
+    final noches = _noches < 1 ? 1 : _noches;
+    _noches = noches;
+    _salida = inDate.add(Duration(days: noches));
+  }
+
+  void _syncNochesDesdeSalida() {
+    if (_modalidad == ModalidadEstancia.horas) return;
+    final inDate = DateTime(_ingreso.year, _ingreso.month, _ingreso.day);
+    final outDate = DateTime(_salida.year, _salida.month, _salida.day);
+    var diff = outDate.difference(inDate).inDays;
+    if (diff < 1) diff = 1;
+    _noches = diff;
+    _salida = inDate.add(Duration(days: _noches));
   }
 
   Future<HostelHuesped> _guardar(HuespedDraft d) => widget.repo.saveHuesped(
@@ -304,7 +382,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         notas: d.notas,
       );
 
-  Future<void> _confirmar() async {
+  /// Valida el paso 1 (clientes, acompañantes y habitación).
+  bool _validarDatos() {
     setState(() {
       _error = '';
       _errorCliente = false;
@@ -313,7 +392,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       setState(
           () => _error = 'Busque o registre al cliente antes de continuar.');
       _docFocus.requestFocus();
-      return;
+      return false;
     }
     // El documento se captura en el buscador: sincronizarlo con el titular.
     if (_usarBuscadorDocumento) {
@@ -322,25 +401,91 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     }
     if (_habitacion == null) {
       setState(() => _error = 'Seleccione una habitación.');
-      return;
+      return false;
     }
     final errTitular = _titular.errorValidacion;
     if (errTitular != null) {
       setState(() => _error = 'Titular: $errTitular');
-      return;
+      return false;
     }
     for (var i = 0; i < _acompanantes.length; i++) {
       final err = _acompanantes[i].errorValidacion;
       if (err != null) {
         setState(() => _error = 'Acompañante ${i + 1}: $err');
-        return;
+        return false;
       }
     }
     if (_personas > _capacidad) {
-      setState(() => _error =
-          'La habitación permite $_capacidad persona(s) como máximo.');
-      return;
+      setState(() =>
+          _error = 'La habitación permite $_capacidad persona(s) como máximo.');
+      return false;
     }
+    return true;
+  }
+
+  /// Pasa al paso 2 cargando los métodos de pago y el costo vigente.
+  Future<void> _siguiente() async {
+    if (!_validarDatos()) return;
+    setState(() => _cargandoPago = true);
+    try {
+      final metodos = await widget.repo.cuentas.metodosPago();
+      final costo = await widget.repo.costoPorHabitacion(_habitacion!.id);
+      final anteriores = _titular.huespedId == null
+          ? <CuentaItem>[]
+          : await widget.repo.cuentas.pendientesPorHuesped(
+              _titular.huespedId!,
+              excluirReservaId: widget.reservaExistente?.id,
+            );
+      if (!mounted) return;
+      setState(() {
+        _metodosPago = metodos.where((m) => m.activo).toList();
+        if (_metodosPago.isEmpty) {
+          _metodosPago = const [MetodoPago.efectivoPorDefecto];
+        }
+        if (!_metodosPago.any((m) => m.codigo == _metodoPago)) {
+          _metodoPago = _metodosPago.first.codigo;
+        }
+        _costoHabitacion = costo;
+        _pendientesAnteriores = anteriores;
+        // El saldo a favor se aplica por defecto; se puede desmarcar.
+        _usarSaldoFavor = anteriores.any((c) => c.esFavor);
+        _deudasAnterioresSeleccionadas.clear();
+        _cargandoPago = false;
+        _paso = 2;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cargandoPago = false;
+        _error = 'No se pudo preparar el cobro: $e';
+      });
+    }
+  }
+
+  /// Finaliza el check-in. En el paso 1 no hay pago y queda pendiente por
+  /// cancelar; en el paso 2 se envía el cobro para calcular deuda/saldo.
+  Future<void> _finalizar() async {
+    PagoCheckin? pago;
+    if (_paso == 2) {
+      final monto = _montoRecibido;
+      if (_totalAPagar > 0 && monto <= 0) {
+        setState(() => _error =
+            'Ingrese el monto recibido o vuelva al paso 1 para dejarlo pendiente.');
+        return;
+      }
+      pago = PagoCheckin(
+        metodo: _metodoPago,
+        montoRecibido: monto,
+        usarSaldoFavor: _usarSaldoFavor,
+        pagarDeudasAnteriores: _deudasAnterioresSeleccionadas.isNotEmpty,
+        cuentaIds: _deudasAnterioresSeleccionadas.toList(),
+      );
+    }
+    await _confirmar(pago: pago);
+  }
+
+  Future<void> _confirmar({PagoCheckin? pago}) async {
+    if (!_validarDatos()) return;
     setState(() => _guardando = true);
     try {
       final titular = await _guardar(_titular);
@@ -359,6 +504,11 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           capacidadMax: _capacidad,
           modalidad: _modalidad,
           bloqueHoras: esHoras ? _bloqueHoras : null,
+          noches: _noches,
+          // La misma observación capturada en el formulario pasa a la
+          // estancia para que se vea en el modal de habitación ocupada.
+          notas: _titular.notas,
+          pago: pago,
         );
       } else {
         await widget.repo.crearEstancia(
@@ -372,6 +522,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           ocupar: _ocupaAhora,
           modalidad: _modalidad,
           bloqueHoras: esHoras ? _bloqueHoras : null,
+          noches: _noches,
+          notas: _titular.notas,
+          pago: pago,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -384,8 +537,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     }
   }
 
-  String _fmt(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/'
+  String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}/'
       '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
   String get _titulo => switch (widget.modo) {
@@ -403,96 +555,416 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   Widget build(BuildContext context) {
     final usarBuscador = _usarBuscadorDocumento;
     final mostrarFormulario = !usarBuscador || _clienteListo;
+    final titulo = _esCheckin ? '$_titulo · Paso $_paso de 2' : _titulo;
+    final bloqueado = _guardando ||
+        !_cargado ||
+        (usarBuscador && !_clienteListo) ||
+        _cargandoPago;
+
     return AlertDialog(
-      title: Text(_titulo),
+      title: Text(titulo),
       content: SizedBox(
-        width: 560,
+        width: 1040,
         child: !_cargado
             ? const SizedBox(
-                height: 120,
-                child: Center(child: CircularProgressIndicator()))
-            : SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (usarBuscador) ...[
-                      _resumenHabitacion(),
-                      const SizedBox(height: 12),
-                      _seccionCliente(),
-                    ],
-                    if (mostrarFormulario) ...[
-                      const SizedBox(height: 16),
-                      const _Seccion(titulo: 'Estadía'),
-                      const SizedBox(height: 8),
-                      _habitacionSelector(),
-                      const SizedBox(height: 12),
-                      _modalidadSelector(),
-                      const SizedBox(height: 12),
-                      if (_modalidad == ModalidadEstancia.noche)
-                        Row(
-                          children: [
-                            Expanded(
-                                child: _fechaBoton(
-                                    'Entrada', _ingreso, () => _fecha(true))),
-                            const SizedBox(width: 8),
-                            Expanded(
-                                child: _fechaBoton(
-                                    'Salida', _salida, () => _fecha(false))),
+                height: 120, child: Center(child: CircularProgressIndicator()))
+            : _paso == 2 && _esCheckin
+                ? _pasoPago()
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (usarBuscador) ...[
+                          _resumenHabitacion(),
+                          const SizedBox(height: 12),
+                          _seccionCliente(),
+                        ],
+                        if (mostrarFormulario) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const _Seccion(titulo: 'Estadía'),
+                                    const SizedBox(height: 8),
+                                    _habitacionSelector(),
+                                    const SizedBox(height: 12),
+                                    _modalidadSelector(),
+                                    const SizedBox(height: 12),
+                                    if (_modalidad ==
+                                        ModalidadEstancia.noche) ...[
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Entrada',
+                                                  _ingreso,
+                                                  () => _fecha(true))),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Salida',
+                                                  _salida,
+                                                  () => _fecha(false))),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      _selectorNoches(),
+                                    ] else
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Entrada',
+                                                  _ingreso,
+                                                  () => _fecha(true))),
+                                          const SizedBox(width: 8),
+                                          Expanded(child: _bloqueSelector()),
+                                        ],
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const _Seccion(titulo: 'Datos del titular'),
+                                    const SizedBox(height: 8),
+                                    HuespedForm(
+                                      key: ValueKey(_formVersion),
+                                      draft: _titular,
+                                      mostrarDocumento: !usarBuscador,
+                                      autofocus:
+                                          usarBuscador && !_clienteExistente,
+                                      onChanged: () => setState(() {}),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _seccionAcompanantes(),
+                                    const SizedBox(height: 16),
+                                    _seccionVehiculos(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_error.isNotEmpty && !_errorCliente) ...[
+                            const SizedBox(height: 12),
+                            SelectableText(_error,
+                                style: TextStyle(
+                                    color:
+                                        Theme.of(context).colorScheme.error)),
                           ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                                child: _fechaBoton(
-                                    'Entrada', _ingreso, () => _fecha(true))),
-                            const SizedBox(width: 8),
-                            Expanded(child: _bloqueSelector()),
-                          ],
-                        ),
-                      const SizedBox(height: 16),
-                      const _Seccion(titulo: 'Datos del titular'),
-                      const SizedBox(height: 8),
-                      HuespedForm(
-                        key: ValueKey(_formVersion),
-                        draft: _titular,
-                        mostrarDocumento: !usarBuscador,
-                        autofocus: usarBuscador && !_clienteExistente,
-                        onChanged: () => setState(() {}),
-                      ),
-                      const SizedBox(height: 16),
-                      _seccionAcompanantes(),
-                      const SizedBox(height: 16),
-                      _seccionVehiculos(),
-                      if (_error.isNotEmpty && !_errorCliente) ...[
-                        const SizedBox(height: 12),
-                        SelectableText(_error,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error)),
+                        ] else ...[
+                          const SizedBox(height: 16),
+                          _pistaDocumento(),
+                        ],
                       ],
-                    ] else ...[
-                      const SizedBox(height: 16),
-                      _pistaDocumento(),
-                    ],
-                  ],
-                ),
-              ),
+                    ),
+                  ),
       ),
       actions: [
         TextButton(
           onPressed: _guardando ? null : () => Navigator.pop(context, false),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _guardando ||
-                  !_cargado ||
-                  (usarBuscador && !_clienteListo)
-              ? null
-              : _confirmar,
-          child: Text(_guardando ? 'Guardando…' : _accion),
-        ),
+        if (!_esCheckin)
+          FilledButton(
+            onPressed: bloqueado ? null : () => _confirmar(),
+            child: Text(_guardando ? 'Guardando…' : _accion),
+          )
+        else if (_paso == 1) ...[
+          TextButton(
+            onPressed: bloqueado ? null : _siguiente,
+            child: const Text('Siguiente'),
+          ),
+          FilledButton(
+            onPressed: bloqueado ? null : _finalizar,
+            child: Text(_guardando ? 'Guardando…' : 'Finalizar'),
+          ),
+        ] else ...[
+          TextButton(
+            onPressed: bloqueado ? null : () => setState(() => _paso = 1),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            onPressed: bloqueado ? null : _finalizar,
+            child: Text(_guardando ? 'Guardando…' : 'Finalizar'),
+          ),
+        ],
       ],
+    );
+  }
+
+  /// Paso 2: método de pago, requisitos y resultado del cobro.
+  Widget _pasoPago() {
+    final scheme = Theme.of(context).colorScheme;
+    final metodo = _metodoSeleccionado;
+    final monto = _montoRecibido;
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _resumenHabitacion(),
+          const SizedBox(height: 14),
+          const _Seccion(titulo: 'Pago de la habitación'),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_modalidad == ModalidadEstancia.noche
+                          ? 'Costo de la estancia ($_noches noche${_noches == 1 ? '' : 's'})'
+                          : 'Costo de la estancia'),
+                      Text(
+                        formatoMoneda(_costoEstanciaActual),
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  if (_totalAPagar != _costoEstanciaActual) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Total a pagar ahora',
+                            style: TextStyle(color: scheme.onSurfaceVariant)),
+                        Text(
+                          formatoMoneda(_totalAPagar),
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.primary),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _historialAnterior(),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _metodoPago,
+            decoration: const InputDecoration(
+              labelText: 'Método de pago',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final m in _metodosPago)
+                DropdownMenuItem(value: m.codigo, child: Text(m.nombre)),
+            ],
+            onChanged: (v) =>
+                setState(() => _metodoPago = v ?? MetodoPago.efectivo),
+          ),
+          if (metodo.requiereMontoRecibido) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _montoCtrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Monto recibido',
+                hintText: 'Ej: 25.00',
+                border: OutlineInputBorder(),
+                helperText: 'Cantidad entregada por el cliente',
+              ),
+              onChanged: (_) => setState(() {}),
+              onEditingComplete: () => setState(() {}),
+            ),
+          ],
+          for (final requisito in metodo.requisitos)
+            if (requisito != MetodoPagoRequisito.montoRecibido)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Requisito pendiente de implementar: '
+                  '${MetodoPagoRequisito.etiqueta(requisito)}',
+                  style: TextStyle(fontSize: 11, color: scheme.error),
+                ),
+              ),
+          const SizedBox(height: 14),
+          _resultadoPago(monto),
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SelectableText(_error,
+                style: TextStyle(color: scheme.error, fontSize: 12.5)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Muestra deudas/saldos de estancias anteriores y permite decidir si se
+  /// aplican al cobro de la estancia actual.
+  Widget _historialAnterior() {
+    if (_pendientesAnteriores.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.history, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                const Text('Estancias anteriores',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final c in _pendientesAnteriores)
+              if (c.esFavor)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.account_balance_wallet_outlined,
+                      size: 20, color: appColor(context, 'success')),
+                  title: Text(c.etiquetaTraslado,
+                      style: const TextStyle(fontSize: 12.5)),
+                  subtitle: Text(c.descripcion,
+                      style: TextStyle(
+                          fontSize: 11, color: scheme.onSurfaceVariant)),
+                  trailing: Text(formatoMoneda(c.saldoPendiente),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                )
+              else
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: _deudasAnterioresSeleccionadas.contains(c.id),
+                  onChanged: (v) => setState(() {
+                    if (v ?? false) {
+                      _deudasAnterioresSeleccionadas.add(c.id);
+                    } else {
+                      _deudasAnterioresSeleccionadas.remove(c.id);
+                    }
+                  }),
+                  title: Text(c.etiquetaTraslado,
+                      style: const TextStyle(fontSize: 12.5)),
+                  subtitle: Text(c.descripcion,
+                      style: TextStyle(
+                          fontSize: 11, color: scheme.onSurfaceVariant)),
+                  secondary: Text(formatoMoneda(c.saldoPendiente),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+            if (_favorAnterior > 0)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: _usarSaldoFavor,
+                onChanged: (v) => setState(() => _usarSaldoFavor = v ?? false),
+                title: const Text('Usar saldo a favor para pagar'),
+                subtitle: Text(formatoMoneda(_favorAnterior)),
+              ),
+            if (_deudaAnterior > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Deudas anteriores seleccionadas: ${formatoMoneda(_deudaAnterior)}',
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: appColor(context, 'warning')),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Estos saldos se reflejarán en la cuenta de esta estancia con '
+                'su día o turno.',
+                style:
+                    TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Explica al recepcionista qué pasará con la diferencia al finalizar.
+  Widget _resultadoPago(double monto) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = _totalAPagar;
+    final diff = monto - total;
+    late final IconData icono;
+    late final Color color;
+    late final String texto;
+    if (total <= 0) {
+      (icono, color, texto) = (
+        Icons.check_circle_outline,
+        appColor(context, 'success'),
+        'El saldo a favor cubre la estancia. No se necesita efectivo.',
+      );
+    } else if (monto <= 0) {
+      (icono, color, texto) = (
+        Icons.info_outline,
+        scheme.onSurfaceVariant,
+        'Ingrese el monto recibido para calcular el resultado.',
+      );
+    } else if (diff.abs() < 0.005) {
+      (icono, color, texto) = (
+        Icons.check_circle_outline,
+        appColor(context, 'success'),
+        'Pago exacto. La habitación queda pagada.',
+      );
+    } else if (diff < 0) {
+      (icono, color, texto) = (
+        Icons.warning_amber_outlined,
+        appColor(context, 'warning'),
+        'Faltan ${formatoMoneda(-diff)}. La diferencia quedará como deuda '
+            'del cliente.',
+      );
+    } else {
+      (icono, color, texto) = (
+        Icons.account_balance_wallet_outlined,
+        appColor(context, 'info'),
+        'Sobra ${formatoMoneda(diff)}. El sobrante quedará como saldo a favor.',
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icono, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(texto, style: TextStyle(color: color, fontSize: 12.5)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -604,8 +1076,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                             child: SizedBox(
                               width: 18,
                               height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           )
                         : IconButton(
@@ -743,7 +1214,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         for (final h in widget.habitaciones)
           DropdownMenuItem(
             value: h.id,
-            child: Text('${h.numero} · ${h.tipo ?? ''} (cap. ${h.maxPersonas})'),
+            child:
+                Text('${h.numero} · ${h.tipo ?? ''} (cap. ${h.maxPersonas})'),
           ),
       ],
       onChanged: (id) => setState(() {
@@ -777,8 +1249,61 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       selected: {_modalidad},
       onSelectionChanged: (s) {
         if (_guardando) return;
-        setState(() => _modalidad = s.first);
+        setState(() {
+          _modalidad = s.first;
+          if (_modalidad == ModalidadEstancia.noche) {
+            _syncNochesDesdeSalida();
+          }
+        });
       },
+    );
+  }
+
+  Widget _selectorNoches() {
+    final noches = _noches < 1 ? 1 : _noches;
+    return Row(
+      children: [
+        Expanded(
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Noches a cobrar',
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.remove_circle_outline),
+                  tooltip: 'Menos noches',
+                  onPressed: _guardando || noches <= 1
+                      ? null
+                      : () => setState(() {
+                            _noches = noches - 1;
+                            _syncSalidaDesdeNoches();
+                          }),
+                ),
+                Expanded(
+                  child: Text(
+                    '$noches noche${noches == 1 ? '' : 's'}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: 'Más noches',
+                  onPressed: _guardando
+                      ? null
+                      : () => setState(() {
+                            _noches = noches + 1;
+                            _syncSalidaDesdeNoches();
+                          }),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -798,9 +1323,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         DropdownMenuItem(value: 4, child: Text('4 horas')),
         DropdownMenuItem(value: 6, child: Text('6 horas')),
       ],
-      onChanged: _guardando
-          ? null
-          : (v) => setState(() => _bloqueHoras = v ?? 3),
+      onChanged:
+          _guardando ? null : (v) => setState(() => _bloqueHoras = v ?? 3),
     );
   }
 
@@ -838,8 +1362,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed:
-                      _guardando ? null : () => _editarAcompanante(i),
+                  onPressed: _guardando ? null : () => _editarAcompanante(i),
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 20),

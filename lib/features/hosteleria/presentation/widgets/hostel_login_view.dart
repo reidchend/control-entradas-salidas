@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/data/postgres_guard.dart';
@@ -62,10 +62,10 @@ class _HostelLoginViewState extends ConsumerState<HostelLoginView> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Image.asset(
-                            "assets/icono_morado.png",
-                            width: 40,
-                            height: 40,
-                          ),
+                        "assets/icono_morado.png",
+                        width: 40,
+                        height: 40,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 4),

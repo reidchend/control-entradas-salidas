@@ -8,9 +8,12 @@ import '../data/hostel_db_notifier.dart';
 import '../data/hostel_timeline_providers.dart';
 import '../data/hosteleria_providers.dart';
 import 'dialogs/habitacion_detalle_dialog.dart';
+import 'dialogs/cuenta_nueva_dialog.dart';
+import 'dialogs/cuentas_cliente_dialog.dart';
 import 'dialogs/checkin_reserva_dialog.dart';
 import 'dialogs/nueva_reserva_dialog.dart';
 import 'hosteleria_config_screen.dart';
+import 'widgets/cuentas_panel.dart';
 import 'widgets/habitacion_grid.dart';
 import 'widgets/habitaciones_timeline.dart';
 import 'widgets/hostel_rango_nav.dart';
@@ -21,8 +24,16 @@ import 'widgets/reservas_panel.dart';
 /// Pantalla principal de Lycoris Hosteleria: grid de habitaciones con estado y
 /// panel de reservas. Orquesta widgets y diálogos (separación por
 /// responsabilidad).
-class HosteleriaScreen extends ConsumerWidget {
+class HosteleriaScreen extends ConsumerStatefulWidget {
   const HosteleriaScreen({super.key});
+
+  @override
+  ConsumerState<HosteleriaScreen> createState() => _HosteleriaScreenState();
+}
+
+class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
+  /// La pestaña va en la barra superior: no consume altura del grid.
+  int _seccion = 0;
 
   Future<void> _abrirHabitacion(
       BuildContext context, WidgetRef ref, Habitacion hab,
@@ -41,15 +52,13 @@ class HosteleriaScreen extends ConsumerWidget {
         context,
         repo: repo,
         habitaciones:
-            ref.read(hostelEstadoProvider).valueOrNull?.habitaciones ?? const
-                <Habitacion>[],
+            ref.read(hostelEstadoProvider).valueOrNull?.habitaciones ??
+                const <Habitacion>[],
         modo: CheckinModo.checkinDirecto,
         habitacionFija: hab,
       );
       if (ok) {
-        ref.invalidate(hostelReservasActivasProvider);
-        ref.invalidate(hostelEstadoProvider);
-        ref.invalidate(hostelReservasRangoProvider);
+        _invalidar(ref);
       }
       return;
     }
@@ -61,8 +70,8 @@ class HosteleriaScreen extends ConsumerWidget {
         reserva: reserva,
         repo: repo,
         habitaciones:
-            ref.read(hostelEstadoProvider).valueOrNull?.habitaciones ?? const
-                <Habitacion>[],
+            ref.read(hostelEstadoProvider).valueOrNull?.habitaciones ??
+                const <Habitacion>[],
       ),
     );
     if (nueva == true) {
@@ -70,6 +79,36 @@ class HosteleriaScreen extends ConsumerWidget {
       ref.invalidate(hostelEstadoProvider);
       ref.invalidate(hostelReservasRangoProvider);
     }
+  }
+
+  /// Refresca estado, reservas y cuentas tras cualquier operación.
+  void _invalidar(WidgetRef ref) {
+    ref.invalidate(hostelReservasActivasProvider);
+    ref.invalidate(hostelEstadoProvider);
+    ref.invalidate(hostelReservasRangoProvider);
+    ref.invalidate(hostelResumenesCuentasProvider);
+  }
+
+  /// Clic derecho en una tarjeta: abre la cuenta del titular de la estancia.
+  /// Si la habitación está libre, permite crear una cuenta manualmente.
+  Future<void> _verCuentas(
+    BuildContext context,
+    WidgetRef ref,
+    HostelReserva? reserva,
+  ) async {
+    final repo = ref.read(hosteleriaRepoProvider);
+    if (repo == null) return;
+    if (reserva == null) {
+      final resultado = await showCuentaNuevaDialog(context, repo: repo);
+      if (resultado != null) _invalidar(ref);
+      return;
+    }
+    await showCuentasClienteDialog(
+      context,
+      repo: repo,
+      huespedId: reserva.huespedId,
+    );
+    _invalidar(ref);
   }
 
   /// Chip de indicador visual de modo pruebas (SQLite local).
@@ -82,14 +121,15 @@ class HosteleriaScreen extends ConsumerWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFFFB300).withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFFFB300).withValues(alpha: 0.45)),
+        border:
+            Border.all(color: const Color(0xFFFFB300).withValues(alpha: 0.45)),
       ),
-      child: Row(
+      child: const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.local_pizza, size: 16, color: Color(0xFFFFB300)),
-          const SizedBox(width: 8),
-          const Text(
+          Icon(Icons.local_pizza, size: 16, color: Color(0xFFFFB300)),
+          SizedBox(width: 8),
+          Text(
             'MODO PRUEBAS · Base de datos SQLite local (no toca Postgres)',
             style: TextStyle(
               fontSize: 12,
@@ -103,23 +143,22 @@ class HosteleriaScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final sesion = ref.watch(hostelSessionProvider);
     final habs = ref.watch(hostelEstadoProvider);
     final vista = ref.watch(hostelVistaProvider);
     final ancla = ref.watch(hostelAnclaProvider);
     final modoPruebas = ref.watch(hostelModoPruebasProvider);
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: Column(
         children: [
           HostelTopBar(
             nombreOperador: sesion?.nombre ?? '',
-            onSync: () {
-              ref.invalidate(hostelReservasActivasProvider);
-              ref.invalidate(hostelEstadoProvider);
-              ref.invalidate(hostelReservasRangoProvider);
-            },
+            seccion: _seccion,
+            onSeccionChanged: (i) => setState(() => _seccion = i),
+            onSync: () => _invalidar(ref),
             onLogout: () =>
                 ref.read(hostelSessionProvider.notifier).cerrarSesion(),
             onConfig: (sesion?.esAdmin ?? false)
@@ -130,60 +169,70 @@ class HosteleriaScreen extends ConsumerWidget {
                     )
                 : null,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                HostelVistaSelector(
-                  vista: vista,
-                  onChanged: (v) =>
-                      ref.read(hostelVistaProvider.notifier).state = v,
-                ),
-                const Spacer(),
-                if (vista != HostelVista.actual)
-                  HostelRangoNav(
-                    vista: vista,
-                    ancla: ancla,
-                    onMover: (d) =>
-                        ref.read(hostelAnclaProvider.notifier).state = d,
-                  ),
-              ],
-            ),
-          ),
-          if (modoPruebas) _indicadorModoPruebas(context, ref),
           Expanded(
-            child: habs.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline, size: 60, color: Color(0xFFEF5350)),
-                    const SizedBox(height: 12),
-                    Text('Error cargando habitaciones: $e',
-                        style: const TextStyle(fontSize: 14)),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () {
-                        ref.invalidate(hostelDbBackendProvider);
-                        ref.invalidate(hosteleriaRepoProvider);
-                        ref.invalidate(hostelEstadoProvider);
-                      },
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar'),
-                    ),
-                  ],
-                ),
-              ),
-              data: (estado) {
-                final lista = estado.habitaciones;
-                if (lista.isEmpty) return _vacio(context, ref);
-                if (vista == HostelVista.actual) {
-                  return _vistaActual(context, ref, estado);
-                }
-                return _vistaRango(context, ref, lista, vista, ancla);
-              },
-            ),
+            child: _seccion == 0
+                ? Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: Row(
+                          children: [
+                            HostelVistaSelector(
+                              vista: vista,
+                              onChanged: (v) => ref
+                                  .read(hostelVistaProvider.notifier)
+                                  .state = v,
+                            ),
+                            const Spacer(),
+                            if (vista != HostelVista.actual)
+                              HostelRangoNav(
+                                vista: vista,
+                                ancla: ancla,
+                                onMover: (d) => ref
+                                    .read(hostelAnclaProvider.notifier)
+                                    .state = d,
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (modoPruebas) _indicadorModoPruebas(context, ref),
+                      Expanded(
+                        child: habs.when(
+                          loading: () =>
+                              const Center(child: CircularProgressIndicator()),
+                          error: (e, _) => Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.error_outline,
+                                    size: 60, color: scheme.error),
+                                const SizedBox(height: 12),
+                                Text('Error cargando habitaciones: $e',
+                                    style: const TextStyle(fontSize: 14)),
+                                const SizedBox(height: 16),
+                                FilledButton.icon(
+                                  onPressed: () => _invalidar(ref),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Reintentar'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          data: (estado) {
+                            final lista = estado.habitaciones;
+                            if (lista.isEmpty) return _vacio(context, ref);
+                            if (vista == HostelVista.actual) {
+                              return _vistaActual(context, ref, estado);
+                            }
+                            return _vistaRango(
+                                context, ref, lista, vista, ancla);
+                          },
+                        ),
+                      ),
+                    ],
+                  )
+                : const CuentasPanel(),
           ),
         ],
       ),
@@ -202,12 +251,14 @@ class HosteleriaScreen extends ConsumerWidget {
             onTap: (hab) =>
                 _abrirHabitacion(context, ref, hab, reserva: reservaDe[hab.id]),
             onCambiarEstado: (c) => _cambiarEstadoHabitacion(context, ref, c),
+            onVerCuentas: (reserva) => _verCuentas(context, ref, reserva),
+            deudaPorReserva: estado.deudaPorReserva,
           ),
         ),
         ReservasPanel(
           reservas: estado.reservasActivas,
           onReservar: () => _nuevaReserva(context, ref, estado.habitaciones),
-          onRefresh: () => ref.invalidate(hostelReservasActivasProvider),
+          onRefresh: () => _invalidar(ref),
         ),
       ],
     );
@@ -262,8 +313,7 @@ class HosteleriaScreen extends ConsumerWidget {
   }
 
   /// Cambia el estado operativo de una habitación (libre / aseo / mantenimiento).
-  Future<void> _cambiarEstadoHabitacion(
-      BuildContext context, WidgetRef ref,
+  Future<void> _cambiarEstadoHabitacion(BuildContext context, WidgetRef ref,
       ({Habitacion habitacion, String estado}) c) async {
     final repo = ref.read(hosteleriaRepoProvider);
     if (repo == null) return;
@@ -276,9 +326,9 @@ class HosteleriaScreen extends ConsumerWidget {
         case 'mantenimiento':
           await repo.ponerEnMantenimiento(c.habitacion.id);
       }
-      ref.invalidate(hostelEstadoProvider);
-      ref.invalidate(hostelReservasActivasProvider);
+      _invalidar(ref);
     } catch (e) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error al cambiar estado: $e'),

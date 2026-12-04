@@ -116,8 +116,8 @@ class HabitacionesTimeline extends StatelessWidget {
               padding: const EdgeInsets.only(left: 8),
               child: Text(
                 'HAB ${hab.numero}',
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -146,9 +146,8 @@ class HabitacionesTimeline extends StatelessWidget {
     final inicio = diasEntre(desde, soloFecha(r.fechaIngreso));
     if (inicio >= _dias) return const SizedBox.shrink();
     final start = inicio < 0 ? 0 : inicio;
-    final fin = r.esPorHoras
-        ? inicio + 1
-        : diasEntre(desde, soloFecha(r.fechaSalida));
+    final fin =
+        r.esPorHoras ? inicio + 1 : diasEntre(desde, soloFecha(r.fechaSalida));
     final end = fin <= start ? start + 1 : (fin > _dias ? _dias : fin);
     final ancho = (end - start) * anchoDia - 3;
     final color = _color(context, r);

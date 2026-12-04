@@ -56,7 +56,8 @@ class ReservasPanel extends StatelessWidget {
                     child: Text(
                       'No hay reservas activas',
                       style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   )
                 : ListView(
@@ -98,7 +99,8 @@ class _ReservaRow extends StatelessWidget {
       ),
       title: Text('${reserva.habitacionNumero ?? reserva.habitacionId} · '
           '${reserva.huespedNombre ?? ''}'),
-      subtitle: Text('${f(reserva.fechaIngreso)} → ${f(reserva.fechaSalida)} · $estado'),
+      subtitle: Text(
+          '${f(reserva.fechaIngreso)} → ${f(reserva.fechaSalida)} · $estado'),
     );
   }
 }

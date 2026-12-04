@@ -3,7 +3,8 @@
 /// Se mantiene fuera del grid para que la regla de prioridad de estados sea
 /// única y fácil de ajustar:
 ///   reservada (naranja) → OP por horas (azul claro) → ocupada (verde)
-///   → aseo (morado) → mantenimiento (gris) → disponible (morado theme).
+///   → aseo (morado chillón) → mantenimiento (gris) → disponible (morado theme).
+/// Una estancia con deuda pendiente se destaca en amarillo ("por pagar").
 library;
 
 import 'package:flutter/material.dart';
@@ -12,46 +13,58 @@ import '../../../../core/models/hosteleria_models.dart';
 import '../../../../core/models/pos_models.dart';
 import '../../../../core/theme/app_theme.dart';
 
-({String label, Color color, int? minutosRestantes}) estadoVisualHabitacion(
+typedef EstadoVisualHabitacion = ({
+  String label,
+  Color color,
+  int? minutosRestantes,
+});
+
+EstadoVisualHabitacion estadoVisualHabitacion(
   BuildContext context,
   Habitacion habitacion,
-  HostelReserva? reserva,
-) {
+  HostelReserva? reserva, {
+  bool deudaPendiente = false,
+}) {
   final scheme = Theme.of(context).colorScheme;
 
-  if (reserva != null &&
-      reserva.estado == HostelReservaEstado.reservada) {
-    return (
+  final EstadoVisualHabitacion visual;
+  if (reserva != null && reserva.estado == HostelReservaEstado.reservada) {
+    visual = (
       label: 'Reservada',
       color: appColor(context, 'warning'),
       minutosRestantes: null,
     );
-  }
-
-  if (reserva != null && reserva.estado == HostelReservaEstado.ocupada) {
+  } else if (reserva != null && reserva.estado == HostelReservaEstado.ocupada) {
     final esOp = reserva.esPorHoras;
-    return (
+    visual = (
       label: esOp ? 'OP' : 'Ocupada',
       color: appColor(context, esOp ? 'light_blue' : 'success'),
       minutosRestantes: reserva.minutosRestantes(),
     );
+  } else {
+    visual = switch (habitacion.estado) {
+      EstadoHabitacion.aseo => (
+          label: 'Aseo',
+          color: appColor(context, 'aseo'),
+          minutosRestantes: null,
+        ),
+      EstadoHabitacion.mantenimiento => (
+          label: 'Mantenimiento',
+          color: scheme.onSurfaceVariant,
+          minutosRestantes: null,
+        ),
+      _ => (
+          label: 'Disponible',
+          color: scheme.primary,
+          minutosRestantes: null,
+        ),
+    };
   }
 
-  return switch (habitacion.estado) {
-    EstadoHabitacion.aseo => (
-        label: 'Aseo',
-        color: appColor(context, 'accent_dark'),
-        minutosRestantes: null,
-      ),
-    EstadoHabitacion.mantenimiento => (
-        label: 'Mantenimiento',
-        color: scheme.onSurfaceVariant,
-        minutosRestantes: null,
-      ),
-    _ => (
-        label: 'Disponible',
-        color: scheme.primary,
-        minutosRestantes: null,
-      ),
-  };
+  if (!deudaPendiente || reserva == null) return visual;
+  return (
+    label: '${visual.label} · por pagar',
+    color: appColor(context, 'warning'),
+    minutosRestantes: visual.minutosRestantes,
+  );
 }

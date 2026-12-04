@@ -8,9 +8,12 @@ import '../../../core/data/postgres_providers.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
 import '../../../core/models/usuario.dart';
+import 'cuenta_models.dart';
+import 'hostel_cuentas_repository.dart';
 import 'hostel_db_backend.dart';
 import 'hostel_db_notifier.dart';
 import 'hostel_postgres_backend.dart';
+import 'metodo_pago_models.dart';
 import 'hostel_sqlite_init.dart';
 import 'hosteleria_repository.dart';
 
@@ -29,6 +32,37 @@ final hosteleriaRepoProvider = Provider<HosteleriaRepository?>((ref) {
   final backend = ref.watch(hostelDbBackendProvider);
   if (backend == null) return null;
   return HosteleriaRepository(backend);
+});
+
+/// Repositorio de cuentas (deudas y saldos a favor) compartido por la UI.
+final hostelCuentasRepoProvider = Provider<HostelCuentasRepository?>((ref) {
+  final backend = ref.watch(hostelDbBackendProvider);
+  if (backend == null) return null;
+  return HostelCuentasRepository(backend);
+});
+
+/// Tipos de habitación con capacidad y costo (catálogo local del módulo).
+final hostelTiposHabitacionProvider =
+    FutureProvider.autoDispose<List<TipoHabitacion>>((ref) async {
+  final repo = ref.watch(hosteleriaRepoProvider);
+  if (repo == null) return const <TipoHabitacion>[];
+  return repo.getTiposHabitacion();
+});
+
+/// Métodos de pago activos disponibles en el check-in.
+final hostelMetodosPagoProvider =
+    FutureProvider.autoDispose<List<MetodoPago>>((ref) async {
+  final repo = ref.watch(hosteleriaRepoProvider);
+  if (repo == null) return const [MetodoPago.efectivoPorDefecto];
+  return repo.cuentas.metodosPago();
+});
+
+/// Resúmenes por cliente para la segunda pestaña de Hostelería.
+final hostelResumenesCuentasProvider = FutureProvider.autoDispose
+    .family<List<CuentaResumen>, String>((ref, q) async {
+  final repo = ref.watch(hostelCuentasRepoProvider);
+  if (repo == null) return const <CuentaResumen>[];
+  return repo.resumenes(q: q);
 });
 
 /// Indica si el módulo está usando SQLite local (modo pruebas) en vez de
@@ -78,10 +112,14 @@ class HostelEstado {
   const HostelEstado({
     required this.habitaciones,
     required this.reservasActivas,
+    this.deudaPorReserva = const {},
   });
 
   final List<Habitacion> habitaciones;
   final List<HostelReserva> reservasActivas;
+
+  /// Total de deuda pendiente por reserva (para marcar la tarjeta en amarillo).
+  final Map<int, double> deudaPorReserva;
 
   Map<int, HostelReserva> get reservasPorHabitacion => {
         for (final r in reservasActivas)
@@ -90,13 +128,23 @@ class HostelEstado {
 }
 
 /// Habitaciones POS (compartidas con el POS) + reservas activas.
-final hostelEstadoProvider = FutureProvider.autoDispose<HostelEstado>((ref) async {
+final hostelEstadoProvider =
+    FutureProvider.autoDispose<HostelEstado>((ref) async {
   final repo = ref.watch(hosteleriaRepoProvider);
-  if (repo == null) return const HostelEstado(habitaciones: [], reservasActivas: []);
+  if (repo == null) {
+    return const HostelEstado(habitaciones: [], reservasActivas: []);
+  }
   final habs = await repo.getHabitaciones(soloActivas: true);
   final reservas = await repo.getReservas();
+  // Si la BD de producción todavía no tiene la tabla de cuentas, el grid debe
+  // seguir funcionando; simplemente no marca deudas pendientes.
+  Map<int, double> deudas = const {};
+  try {
+    deudas = await repo.cuentas.deudaPendientePorReserva();
+  } catch (_) {}
   return HostelEstado(
     habitaciones: habs,
+    deudaPorReserva: deudas,
     reservasActivas: [
       for (final r in reservas)
         if (r.estado == HostelReservaEstado.reservada ||

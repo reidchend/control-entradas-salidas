@@ -43,13 +43,12 @@ class HosteleriaApp extends ConsumerWidget {
               )
             : const BoxConstraints(minWidth: 280);
         return DialogTheme(
-          data: Theme.of(context).dialogTheme.copyWith(constraints: constraints),
+          data:
+              Theme.of(context).dialogTheme.copyWith(constraints: constraints),
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: sesion != null
-          ? const HosteleriaScreen()
-          : const HostelLoginView(),
+      home: sesion != null ? const HosteleriaScreen() : const HostelLoginView(),
     );
   }
 }

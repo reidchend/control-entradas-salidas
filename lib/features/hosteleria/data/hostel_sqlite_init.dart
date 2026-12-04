@@ -17,7 +17,7 @@ import 'package:control_entradas_salidas/core/data/postgres_service.dart';
 
 import 'hostel_db_backend.dart';
 import 'hostel_sqlite_backend.dart';
-import 'hostel_sqlite_schema.dart';
+import 'hostel_sqlite_seed.dart';
 
 /// Nombre del archivo de base de datos local de hostelería.
 const _dbFileName = 'lycoris_hosteleria.db';
@@ -52,6 +52,11 @@ Future<SqliteDbBackend> initHosteleriaSqlite({
     await _importarDatosMaestrosDesdePostgres(origenPostgres, backend);
   }
 
+  // Si no hay PostgreSQL (o el esquema era más viejo), el catálogo local
+  // garantiza que el JOIN de capacidades tenga filas que leer.
+  await ensureTiposHabitacion(backend);
+  await ensureMetodosPago(backend);
+
   return backend;
 }
 
@@ -70,15 +75,43 @@ Future<void> _importarDatosMaestrosDesdePostgres(
       final filas = await pg.executeSql('SELECT * FROM $tabla');
       if (filas.isEmpty) continue;
 
+      // Postgres puede tener columnas que la BD local todavía no tiene. Se
+      // filtran para que un `activo`/timestamp nuevo no tire toda la importación.
+      final columnasDestino = await _columnasDe(sqlite, tabla);
       for (final fila in filas) {
         final data = <String, dynamic>{};
         fila.forEach((k, v) {
-          if (v != null) data[k] = v;
+          if (v != null && columnasDestino.contains(k)) data[k] = v;
         });
-        await sqlite.insert(tabla, data);
+        if (data.isEmpty) continue;
+        await _upsertFila(sqlite, tabla, data);
       }
     } catch (e) {
-      // Si la tabla no existe en Postgres (esquema antiguo), se ignora.
+      // Sin Postgres o con esquema distinto se sigue con el catálogo semilla.
     }
   }
+}
+
+Future<Set<String>> _columnasDe(SqliteDbBackend db, String tabla) async {
+  final info = await db.executeSql('PRAGMA table_info($tabla)');
+  return info.map((f) => f['name'] as String).toSet();
+}
+
+/// Inserta o actualiza por id para que reiniciar la app no duplique maestros
+/// ni pierda cambios de capacidad hechos en PostgreSQL.
+Future<void> _upsertFila(
+  HostelDbBackend db,
+  String tabla,
+  Map<String, dynamic> data,
+) async {
+  final id = data['id'];
+  if (id is int) {
+    final actual = await db.fetchById(tabla, id);
+    if (actual != null) {
+      final cambios = Map<String, dynamic>.from(data)..remove('id');
+      if (cambios.isNotEmpty) await db.updateById(tabla, id, cambios);
+      return;
+    }
+  }
+  await db.insert(tabla, data);
 }

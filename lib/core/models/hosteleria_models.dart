@@ -72,8 +72,9 @@ class HostelHuesped {
   final DateTime? creadoEn;
   final DateTime? updatedAt;
 
-  String get nombreCompleto =>
-      [nombre, apellido].where((s) => s != null && s.trim().isNotEmpty).join(' ');
+  String get nombreCompleto => [nombre, apellido]
+      .where((s) => s != null && s.trim().isNotEmpty)
+      .join(' ');
 
   /// Documento mostrable (nuevo o legado).
   String? get documento =>
@@ -164,7 +165,8 @@ enum ModalidadEstancia {
 
   String toDb() => name;
 
-  String get label => this == ModalidadEstancia.horas ? 'Por horas (OP)' : 'Por noche';
+  String get label =>
+      this == ModalidadEstancia.horas ? 'Por horas (OP)' : 'Por noche';
 }
 
 class HostelReserva {
@@ -185,6 +187,7 @@ class HostelReserva {
     this.notas,
     this.creadoEn,
     this.updatedAt,
+    this.personasAlojadas,
   });
 
   final int id;
@@ -216,6 +219,10 @@ class HostelReserva {
   final String? notas;
   final DateTime? creadoEn;
   final DateTime? updatedAt;
+
+  /// Cantidad de personas registradas en la estancia (titular + acompañantes).
+  /// Se llena en consultas que incluyen el subquery `personas_alojadas`.
+  final int? personasAlojadas;
 
   /// Una reserva ocupa la habitación si no está cancelada/finalizada.
   bool get ocupaHabitacion =>
@@ -254,6 +261,7 @@ class HostelReserva {
         notas: m['notas'] as String?,
         creadoEn: _parseDt(m['creado_en']),
         updatedAt: _parseDt(m['updated_at']),
+        personasAlojadas: (m['personas_alojadas'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toMap() => {

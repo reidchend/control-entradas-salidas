@@ -13,6 +13,8 @@ class HostelTopBar extends ConsumerWidget {
     required this.onSync,
     required this.onLogout,
     this.onConfig,
+    this.seccion = 0,
+    this.onSeccionChanged,
   });
 
   final String nombreOperador;
@@ -21,6 +23,11 @@ class HostelTopBar extends ConsumerWidget {
 
   /// Si no es nulo, muestra el botón de Configuración (solo administradores).
   final VoidCallback? onConfig;
+
+  /// Selector compacto de sección (0 = habitaciones, 1 = cuentas).
+  /// Se integra en la barra para no quitarle altura al grid.
+  final int seccion;
+  final ValueChanged<int>? onSeccionChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,6 +81,31 @@ class HostelTopBar extends ConsumerWidget {
               ],
             ),
           ),
+          if (onSeccionChanged != null) ...[
+            ToggleButtons(
+              isSelected: [seccion == 0, seccion == 1],
+              onPressed: (i) => onSeccionChanged!(i),
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 32),
+              borderRadius: BorderRadius.circular(8),
+              renderBorder: false,
+              color:
+                  appColor(context, 'header_subtitle').withValues(alpha: 0.7),
+              selectedColor: appColor(context, 'header_title'),
+              fillColor:
+                  appColor(context, 'header_title').withValues(alpha: 0.12),
+              children: const [
+                Tooltip(
+                  message: 'Habitaciones',
+                  child: Icon(Icons.grid_view_outlined, size: 20),
+                ),
+                Tooltip(
+                  message: 'Cuentas',
+                  child: Icon(Icons.receipt_long_outlined, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(width: 4),
+          ],
           IconButton(
             icon: const Icon(Icons.sync),
             color: appColor(context, 'header_subtitle'),

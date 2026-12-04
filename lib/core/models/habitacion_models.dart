@@ -32,6 +32,7 @@ class Habitacion {
     this.tipo,
     this.tipoId,
     this.capacidad,
+    this.costo,
     this.estado = EstadoHabitacion.libre,
     this.estadoNotas,
     this.activo = true,
@@ -47,6 +48,9 @@ class Habitacion {
 
   /// Capacidad máxima de personas del tipo de habitación (si está definido).
   final int? capacidad;
+
+  /// Costo del tipo de habitación, copiado al check-in como cuenta pendiente.
+  final double? costo;
   final String estado;
   final String? estadoNotas;
   final bool activo;
@@ -67,6 +71,7 @@ class Habitacion {
         tipo: (m['tipo_display'] as String?) ?? m['tipo'] as String?,
         tipoId: m['tipo_id'] as int?,
         capacidad: m['capacidad'] as int?,
+        costo: (m['costo'] as num?)?.toDouble(),
         estado: (m['estado'] as String?) ?? EstadoHabitacion.libre,
         estadoNotas: m['estado_notas'] as String?,
         activo: (m['activo'] as int?) == 1,
@@ -80,6 +85,7 @@ class Habitacion {
         'piso': piso,
         'tipo': tipo,
         'tipo_id': tipoId,
+        'costo': costo,
         'estado': estado,
         'estado_notas': estadoNotas,
         'activo': activo ? 1 : 0,
@@ -99,6 +105,7 @@ class TipoHabitacion {
     required this.id,
     required this.nombre,
     this.capacidad = 1,
+    this.costo = 0,
     this.activo = true,
     this.creadoEn,
     this.updatedAt,
@@ -107,6 +114,9 @@ class TipoHabitacion {
   final int id;
   final String nombre;
   final int capacidad;
+
+  /// Precio asignado al tipo; se usa como cargo al hacer check-in.
+  final double costo;
   final bool activo;
   final String? creadoEn;
   final DateTime? updatedAt;
@@ -115,6 +125,7 @@ class TipoHabitacion {
         id: m['id'] as int,
         nombre: m['nombre'] as String,
         capacidad: (m['capacidad'] as int?) ?? 1,
+        costo: (m['costo'] as num?)?.toDouble() ?? 0,
         activo: (m['activo'] as int?) == 1,
         creadoEn: m['creado_en'] as String?,
         updatedAt: _parseDt(m['updated_at']),
@@ -124,6 +135,7 @@ class TipoHabitacion {
         if (id > 0) 'id': id,
         'nombre': nombre.trim(),
         'capacidad': capacidad,
+        'costo': costo,
         'activo': activo ? 1 : 0,
         'creado_en': creadoEn,
       };

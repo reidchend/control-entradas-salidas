@@ -1,7 +1,10 @@
 import '../../../core/data/postgres_service.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
+import 'cuenta_models.dart';
+import 'hostel_cuentas_repository.dart';
 import 'hostel_db_backend.dart';
+import 'metodo_pago_models.dart';
 
 /// Repositorio del módulo Hostelería.
 ///
@@ -12,9 +15,12 @@ import 'hostel_db_backend.dart';
 /// Trabaja sobre un [HostelDbBackend] que puede ser PostgreSQL (producción)
 /// o SQLite (pruebas locales sin tocar la BD real).
 class HosteleriaRepository {
-  HosteleriaRepository(this._db);
+  HosteleriaRepository(this._db) : cuentas = HostelCuentasRepository(_db);
 
   final HostelDbBackend _db;
+
+  /// Operaciones de cuentas (deudas y saldos a favor) del mismo backend.
+  final HostelCuentasRepository cuentas;
 
   // -------------------------------------------------------------------
   // Habitaciones (habitaciones — compartidas con el POS)
@@ -24,7 +30,8 @@ class HosteleriaRepository {
     SELECT h.id, h.numero, h.piso, h.tipo, h.tipo_id, h.activo, h.creado_en,
            h.updated_at, h.estado, h.estado_notas,
            COALESCE(t.nombre, h.tipo) AS tipo_display,
-           t.capacidad AS capacidad
+           t.capacidad AS capacidad,
+            t.costo AS costo
       FROM habitaciones h
       LEFT JOIN tipos_habitacion t ON t.id = h.tipo_id
   ''';
@@ -43,6 +50,35 @@ class HosteleriaRepository {
       params: [habitacionId],
     );
     return rows.isEmpty ? null : Habitacion.fromMap(rows.first);
+  }
+
+  /// Catálogo de tipos con capacidad y costo configurado.
+  Future<List<TipoHabitacion>> getTiposHabitacion() async {
+    final rows = await _db.executeSql(
+      'SELECT id, nombre, capacidad, COALESCE(costo, 0) AS costo, '
+      'COALESCE(activo, 1) AS activo, creado_en, updated_at '
+      'FROM tipos_habitacion ORDER BY nombre',
+    );
+    return rows.map(TipoHabitacion.fromMap).toList();
+  }
+
+  /// Costo vigente de una habitación, para mostrarlo en el paso de pago.
+  Future<double> costoPorHabitacion(int habitacionId) async {
+    final rows = await _db.executeSql(
+      'SELECT COALESCE(t.costo, 0) AS costo FROM habitaciones h '
+      'LEFT JOIN tipos_habitacion t ON t.id = h.tipo_id '
+      'WHERE h.id = \$1 LIMIT 1',
+      params: [habitacionId],
+    );
+    if (rows.isEmpty) return 0;
+    return (rows.first['costo'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Asigna el costo que se cargará en el check-in de ese tipo.
+  Future<void> actualizarCostoTipo(int id, double costo) async {
+    if (costo < 0)
+      throw ArgumentError.value(costo, 'costo', 'No puede ser negativo');
+    await _db.updateById('tipos_habitacion', id, {'costo': costo});
   }
 
   /// Cambia el estado operativo de la habitación (libre/aseo/mantenimiento).
@@ -151,6 +187,10 @@ class HosteleriaRepository {
   // Reservas / estancias
   // -------------------------------------------------------------------
 
+  static const String _personasAlojadasSubquery =
+      '(SELECT COUNT(*) FROM hosteleria_reserva_personas p '
+      'WHERE p.reserva_id = r.id) AS personas_alojadas';
+
   /// Reservas JOIN huésped + habitación para mostrar nombres en tarjetas.
   Future<List<HostelReserva>> getReservas({String? estado}) async {
     final params = <dynamic>[];
@@ -160,7 +200,8 @@ class HosteleriaRepository {
       params.add(estado);
     }
     final rows = await _db.executeSql(
-      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero '
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
       'JOIN habitaciones hab ON hab.id = r.habitacion_id'
@@ -178,7 +219,8 @@ class HosteleriaRepository {
     DateTime hasta,
   ) async {
     final rows = await _db.executeSql(
-      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero '
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
       'JOIN habitaciones hab ON hab.id = r.habitacion_id '
@@ -193,7 +235,8 @@ class HosteleriaRepository {
   /// Reserva activa (no cancelada/finalizada) de una habitación, si existe.
   Future<HostelReserva?> getReservaActivaDeHabitacion(int habitacionId) async {
     final rows = await _db.executeSql(
-      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero '
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
       'JOIN habitaciones hab ON hab.id = r.habitacion_id '
@@ -222,7 +265,9 @@ class HosteleriaRepository {
     bool ocupar = false,
     ModalidadEstancia modalidad = ModalidadEstancia.noche,
     int? bloqueHoras,
+    int noches = 1,
     String? notas,
+    PagoCheckin? pago,
   }) async {
     _validarCapacidad(1 + acompanantes.length, capacidadMax);
     final ahora = DateTime.now();
@@ -245,6 +290,20 @@ class HosteleriaRepository {
       });
       await _insertPersonas(tx, reservaId, titular, acompanantes);
       await _insertVehiculos(tx, reservaId, vehiculos);
+      if (ocupar) {
+        // Deuda del tipo + pago opcional del paso 2, en la misma transacción.
+        // Sin pago queda como "Pendiente por cancelar" y pinta la tarjeta.
+        await cuentas.registrarCobroCheckIn(
+          tx: tx,
+          reservaId: reservaId,
+          huespedId: titular.id,
+          habitacionId: habitacionId,
+          modalidad: modalidad,
+          bloqueHoras: esHoras ? horas : null,
+          noches: noches,
+          pago: pago,
+        );
+      }
       return reservaId;
     });
     return (await _getReservaById(newId))!;
@@ -261,8 +320,15 @@ class HosteleriaRepository {
     required int capacidadMax,
     ModalidadEstancia modalidad = ModalidadEstancia.noche,
     int? bloqueHoras,
+    int noches = 1,
+    String? notas,
+    PagoCheckin? pago,
   }) async {
     _validarCapacidad(1 + acompanantes.length, capacidadMax);
+    final reservaActual = await _getReservaById(reservaId);
+    if (reservaActual == null) {
+      throw Exception('No existe la reserva $reservaId');
+    }
     final ahora = DateTime.now();
     final esHoras = modalidad == ModalidadEstancia.horas;
     final horas = (bloqueHoras == null || bloqueHoras < 1) ? 3 : bloqueHoras;
@@ -273,8 +339,12 @@ class HosteleriaRepository {
         'hora_entrada': ahora.toIso8601String(),
         'modalidad': modalidad.toDb(),
         'bloque_horas': esHoras ? horas : null,
-        'hora_limite':
-            esHoras ? ahora.add(Duration(hours: horas)).toIso8601String() : null,
+        'hora_limite': esHoras
+            ? ahora.add(Duration(hours: horas)).toIso8601String()
+            : null,
+        // Solo se escribe si el check-in trajo una observación; si no, se
+        // conserva la que ya tenía la reserva (o queda null).
+        if (notas != null) 'notas': _limpiar(notas),
       });
       await tx.executeCommand(
         'DELETE FROM hosteleria_reserva_personas WHERE reserva_id = \$1',
@@ -286,23 +356,179 @@ class HosteleriaRepository {
       );
       await _insertPersonas(tx, reservaId, titular, acompanantes);
       await _insertVehiculos(tx, reservaId, vehiculos);
+      await cuentas.registrarCobroCheckIn(
+        tx: tx,
+        reservaId: reservaId,
+        huespedId: titular.id,
+        habitacionId: reservaActual.habitacionId,
+        modalidad: modalidad,
+        bloqueHoras: esHoras ? horas : null,
+        noches: noches,
+        pago: pago,
+      );
     });
     return (await _getReservaById(reservaId))!;
   }
 
-  Future<void> actualizarEstado(int reservaId, HostelReservaEstado estado) async {
+  Future<void> actualizarEstado(
+      int reservaId, HostelReservaEstado estado) async {
     await _db.updateById('hosteleria_reservas', reservaId, {
       'estado': estado.toDb(),
+    });
+  }
+
+  /// Guarda/actualiza la observación de una estancia durante la ocupación.
+  ///
+  /// En el check-in la observación se registra en el huésped; este método
+  /// permite agregarla después desde el modal de habitación ocupada sin
+  /// cerrar la estancia ni tocar los datos del cliente.
+  Future<void> actualizarNotasReserva(int reservaId, String? notas) async {
+    await _db.updateById('hosteleria_reservas', reservaId, {
+      'notas': _limpiar(notas),
+      'updated_at': DateTime.now().toIso8601String(),
     });
   }
 
   Future<void> cancelarReserva(int reservaId) =>
       actualizarEstado(reservaId, HostelReservaEstado.cancelada);
 
-  Future<void> realizarCheckIn(int reservaId) async {
-    await _db.updateById('hosteleria_reservas', reservaId, {
-      'estado': 'ocupada',
-      'hora_entrada': DateTime.now().toIso8601String(),
+  Future<void> realizarCheckIn(int reservaId, {PagoCheckin? pago}) async {
+    final reserva = await _getReservaById(reservaId);
+    if (reserva == null) throw Exception('No existe la reserva $reservaId');
+    await _db.transaction((tx) async {
+      await tx.updateById('hosteleria_reservas', reservaId, {
+        'estado': 'ocupada',
+        'hora_entrada': DateTime.now().toIso8601String(),
+      });
+      await cuentas.registrarCobroCheckIn(
+        tx: tx,
+        reservaId: reservaId,
+        huespedId: reserva.huespedId,
+        habitacionId: reserva.habitacionId,
+        modalidad: reserva.modalidad,
+        bloqueHoras: reserva.bloqueHoras,
+        pago: pago,
+      );
+    });
+  }
+
+  /// Renueva/extiende una estancia ocupada por noches.
+  /// Suma noches a `fecha_fin`, genera el cargo correspondiente y opcionalmente
+  /// lo cobra al momento. Retorna la reserva, el id del cargo creado y la
+  /// salida anterior para permitir reversión si el cobro no se concreta.
+  Future<({HostelReserva reserva, int? cuentaId, DateTime fechaSalidaAnterior})>
+      renovarEstancia({
+    required int reservaId,
+    required int noches,
+    PagoCheckin? pago,
+  }) async {
+    if (noches < 1) {
+      throw ArgumentError.value(noches, 'noches', 'Debe ser al menos 1');
+    }
+    final reserva = await _getReservaById(reservaId);
+    if (reserva == null) throw Exception('No existe la reserva $reservaId');
+    if (reserva.modalidad != ModalidadEstancia.noche) {
+      throw Exception('Solo se puede renovar estancias por noche');
+    }
+
+    final ahora = DateTime.now();
+    final fechaSalidaAnterior = DateTime(
+      reserva.fechaSalida.year,
+      reserva.fechaSalida.month,
+      reserva.fechaSalida.day,
+    );
+    final nuevaSalida = fechaSalidaAnterior.add(Duration(days: noches));
+    int? cuentaId;
+
+    await _db.transaction((tx) async {
+      await tx.updateById('hosteleria_reservas', reservaId, {
+        'fecha_fin': _fechaSql(nuevaSalida),
+        'updated_at': ahora.toIso8601String(),
+      });
+
+      final filas = await tx.executeSql(
+        'SELECT h.numero, COALESCE(t.costo, 0) AS costo FROM habitaciones h '
+        'LEFT JOIN tipos_habitacion t ON t.id = h.tipo_id '
+        'WHERE h.id = \$1 LIMIT 1',
+        params: [reserva.habitacionId],
+      );
+      final costoUnitario = filas.isEmpty
+          ? 0.0
+          : (filas.first['costo'] as num?)?.toDouble() ?? 0.0;
+      final numero = filas.isEmpty ? '' : filas.first['numero'];
+      final costo = costoUnitario * noches;
+      final detalleNoches = noches > 1 ? '$noches noches' : '1 noche';
+      final descripcion =
+          'Renovación Habitación $numero · $detalleNoches · ${_fechaSql(ahora)}';
+      final descPago = '$descripcion · Pendiente por cancelar';
+
+      if (costo > 0) {
+        cuentaId = await tx.insert('hosteleria_cuentas', {
+          'huesped_id': reserva.huespedId,
+          'reserva_id': reservaId,
+          'tipo': CuentaTipo.deuda,
+          'descripcion': pago == null ? descPago : descripcion,
+          'monto': costo,
+          'monto_original': costo,
+          'monto_pendiente': costo,
+          'estado': CuentaEstado.pendiente,
+          'creado_en': ahora.toIso8601String(),
+        });
+      }
+
+      final cobro = pago;
+      final idCuenta = cuentaId;
+      if (idCuenta != null &&
+          cobro != null &&
+          (cobro.montoRecibido > 0 || cobro.usarSaldoFavor)) {
+        await cuentas.registrarPago(
+          txExistente: tx,
+          pago: cobro,
+          cuentaIds: [idCuenta],
+          huespedId: reserva.huespedId,
+          reservaId: reservaId,
+        );
+      }
+    });
+
+    return (
+      reserva: (await _getReservaById(reservaId))!,
+      cuentaId: cuentaId,
+      fechaSalidaAnterior: fechaSalidaAnterior,
+    );
+  }
+
+  /// Revierte una renovación cuando el cobro no se concretó. Solo elimina el
+  /// cargo si sigue pendiente y sin aplicaciones de pago.
+  Future<void> revertirRenovacion({
+    required int reservaId,
+    required DateTime fechaSalidaAnterior,
+    int? cuentaId,
+  }) async {
+    await _db.transaction((tx) async {
+      await tx.updateById('hosteleria_reservas', reservaId, {
+        'fecha_fin': _fechaSql(fechaSalidaAnterior),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+      if (cuentaId == null) return;
+      final filas = await tx.executeSql(
+        "SELECT id, estado, monto_pendiente FROM hosteleria_cuentas "
+        "WHERE id = \$1 AND tipo = 'deuda' LIMIT 1",
+        params: [cuentaId],
+      );
+      if (filas.isEmpty) return;
+      final f = filas.first;
+      final estado = f['estado'] as String? ?? '';
+      final pendiente = (f['monto_pendiente'] as num?)?.toDouble() ?? 0;
+      final apps = await tx.executeSql(
+        'SELECT id FROM hosteleria_pago_aplicaciones WHERE cuenta_id = \$1 LIMIT 1',
+        params: [cuentaId],
+      );
+      if (estado == CuentaEstado.pendiente &&
+          pendiente > 0.005 &&
+          apps.isEmpty) {
+        await tx.deleteById('hosteleria_cuentas', cuentaId);
+      }
     });
   }
 
@@ -362,7 +588,8 @@ class HosteleriaRepository {
 
   Future<HostelReserva?> _getReservaById(int id) async {
     final rows = await _db.executeSql(
-      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero '
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
       'JOIN habitaciones hab ON hab.id = r.habitacion_id '

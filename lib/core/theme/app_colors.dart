@@ -18,6 +18,8 @@ class AppColors {
     'text_hint': '#8F85AD',
     'accent': '#BB86FC',
     'accent_dark': '#8B5CF6',
+    // Morado chillón para "aseo": se distingue del morado de la tarjeta.
+    'aseo': '#D500F9',
     'accent_container': '#3B2E63',
     'on_accent_container': '#E5D9FF',
     'tertiary': '#FF80AB',
@@ -65,6 +67,8 @@ class AppColors {
     'text_hint': '#7E7699',
     'accent': '#7C4DFF',
     'accent_dark': '#5B3FD4',
+    // Morado chillón para "aseo": se distingue del morado de la tarjeta.
+    'aseo': '#D500F9',
     'accent_container': '#E9DFFF',
     'on_accent_container': '#2A0A6B',
     'tertiary': '#D63384',

@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/usuarios_providers.dart';
 import '../../../core/data/postgres_providers.dart';
 import '../../../core/models/usuario.dart';
-import '../../hosteleria/data/hosteleria_providers.dart'
-    show verificarPinLocal;
+import '../../hosteleria/data/hosteleria_providers.dart' show verificarPinLocal;
 import '../../hosteleria/data/hosteleria_providers.dart'
     show hostelUsuariosSqliteProvider;
 
@@ -15,9 +14,8 @@ import '../../hosteleria/data/hosteleria_providers.dart'
 ///
 /// En modo pruebas (SQLite local sin Postgres), valida contra la tabla
 /// `hosteleria_usuarios` de la base local.
-final hostelSessionProvider =
-    NotifierProvider<HostelSessionNotifier, Usuario?>(
-        HostelSessionNotifier.new);
+final hostelSessionProvider = NotifierProvider<HostelSessionNotifier, Usuario?>(
+    HostelSessionNotifier.new);
 
 enum HostelLoginResult { ok, pinIncorrecto, sinBase }
 

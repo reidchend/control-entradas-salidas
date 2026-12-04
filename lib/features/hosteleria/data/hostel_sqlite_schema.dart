@@ -14,7 +14,11 @@ final List<String> hosteleriaSqliteSchema = [
   CREATE TABLE IF NOT EXISTS tipos_habitacion (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nombre TEXT NOT NULL,
-      capacidad INTEGER DEFAULT 1
+      capacidad INTEGER DEFAULT 1,
+      costo REAL DEFAULT 0,
+      activo INTEGER DEFAULT 1,
+      creado_en TEXT,
+      updated_at TEXT
   );
   ''',
   '''
@@ -97,8 +101,84 @@ final List<String> hosteleriaSqliteSchema = [
   );
   ''',
   // -------------------------------------------------------------------
+  // Libro ligero: pagos (operaciones) y asientos (debe / haber).
+  // Los pagos se crean primero porque los asientos los referencian.
+  // -------------------------------------------------------------------
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_pagos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      huesped_id INTEGER NOT NULL,
+      reserva_id INTEGER,
+      metodo TEXT NOT NULL,
+      -- Total aplicado: efectivo recibido + saldo a favor usado.
+      monto REAL NOT NULL DEFAULT 0,
+      monto_efectivo REAL NOT NULL DEFAULT 0,
+      monto_favor REAL NOT NULL DEFAULT 0,
+      referencia TEXT,
+      creado_en TEXT,
+      notas TEXT,
+      FOREIGN KEY (huesped_id) REFERENCES hosteleria_huespedes(id),
+      FOREIGN KEY (reserva_id) REFERENCES hosteleria_reservas(id)
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_cuentas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      huesped_id INTEGER NOT NULL,
+      reserva_id INTEGER,
+      -- 'deuda' = debe (cargo); 'favor' = haber (crédito/devolución).
+      tipo TEXT NOT NULL DEFAULT 'deuda',
+      descripcion TEXT NOT NULL,
+      monto REAL NOT NULL DEFAULT 0,
+      -- Importe original del asiento (nunca se reduce).
+      monto_original REAL,
+      -- Deuda: lo que falta por pagar. Favor: lo que sigue disponible.
+      monto_pendiente REAL,
+      -- Operación que generó o aplicó este asiento.
+      pago_id INTEGER,
+      referencia TEXT,
+      estado TEXT NOT NULL DEFAULT 'pendiente',
+      creado_en TEXT,
+      pagado_en TEXT,
+      FOREIGN KEY (pago_id) REFERENCES hosteleria_pagos(id),
+      FOREIGN KEY (huesped_id) REFERENCES hosteleria_huespedes(id),
+      FOREIGN KEY (reserva_id) REFERENCES hosteleria_reservas(id)
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_pago_aplicaciones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pago_id INTEGER NOT NULL,
+      cuenta_id INTEGER NOT NULL,
+      monto REAL NOT NULL DEFAULT 0,
+      creado_en TEXT,
+      UNIQUE (pago_id, cuenta_id),
+      FOREIGN KEY (pago_id) REFERENCES hosteleria_pagos(id),
+      FOREIGN KEY (cuenta_id) REFERENCES hosteleria_cuentas(id)
+  );
+  ''',
+  // -------------------------------------------------------------------
+  // Métodos de pago configurables (por ahora solo Efectivo)
+  // -------------------------------------------------------------------
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_metodos_pago (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      codigo TEXT NOT NULL UNIQUE,
+      nombre TEXT NOT NULL,
+      requisitos TEXT NOT NULL DEFAULT '[]',
+      activo INTEGER NOT NULL DEFAULT 1,
+      creado_en TEXT
+  );
+  ''',
+  // -------------------------------------------------------------------
   // Índices útiles
   // -------------------------------------------------------------------
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_huesped ON hosteleria_cuentas(huesped_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_reserva ON hosteleria_cuentas(reserva_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_estado ON hosteleria_cuentas(estado);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_huesped ON hosteleria_pagos(huesped_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_pago_aplicaciones_pago ON hosteleria_pago_aplicaciones(pago_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_pago_aplicaciones_cuenta ON hosteleria_pago_aplicaciones(cuenta_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_habitacion ON hosteleria_reservas(habitacion_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_estado ON hosteleria_reservas(estado);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_fechas ON hosteleria_reservas(fecha_inicio, fecha_fin);',

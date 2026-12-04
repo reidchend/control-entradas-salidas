@@ -10,11 +10,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'hostel_db_backend.dart';
+import 'hostel_sqlite_migration.dart';
 import 'hostel_sqlite_schema.dart';
 
 /// Traduce placeholders de PostgreSQL (`$1`, `$2`, …) a `?` de SQLite.
@@ -76,6 +75,9 @@ class SqliteDbBackend implements HostelDbBackend {
         }
       },
     );
+    // Las bases creadas antes de existir el catálogo no tienen todas las
+    // columnas; CREATE TABLE IF NOT EXISTS no las agregaba.
+    await migrarEsquemaSqlite(_db!);
   }
 
   Database get db {
@@ -174,15 +176,15 @@ class SqliteDbBackend implements HostelDbBackend {
       table,
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
-      orderBy: orderBy != null
-          ? '$orderBy ${ascending ? 'ASC' : 'DESC'}'
-          : null,
+      orderBy:
+          orderBy != null ? '$orderBy ${ascending ? 'ASC' : 'DESC'}' : null,
       limit: limit,
     );
   }
 
   @override
-  Future<T> transaction<T>(Future<T> Function(HostelDbBackend tx) action) async {
+  Future<T> transaction<T>(
+      Future<T> Function(HostelDbBackend tx) action) async {
     return await db.transaction((txn) async {
       final sqliteTx = _SqliteTx(txn);
       return await action(sqliteTx);
@@ -280,9 +282,8 @@ class _SqliteTx implements HostelDbBackend {
       table,
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
-      orderBy: orderBy != null
-          ? '$orderBy ${ascending ? 'ASC' : 'DESC'}'
-          : null,
+      orderBy:
+          orderBy != null ? '$orderBy ${ascending ? 'ASC' : 'DESC'}' : null,
       limit: limit,
     );
   }

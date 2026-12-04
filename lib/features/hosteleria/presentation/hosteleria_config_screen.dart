@@ -5,6 +5,8 @@ import '../../configuracion/presentation/widgets/usuarios_tab.dart';
 import '../../pos/presentation/widgets/config_habitaciones_tab.dart';
 import '../data/hostel_session.dart';
 import 'widgets/hostel_config_sistema_tab.dart';
+import 'widgets/metodos_pago_tab.dart';
+import 'widgets/tarifas_tipos_tab.dart';
 
 /// Configuración de Hostelería — solo para usuarios admin/desarrollador.
 ///
@@ -20,7 +22,7 @@ class HosteleriaConfigScreen extends ConsumerWidget {
     final esAdmin = sesion?.esAdmin ?? false;
 
     return DefaultTabController(
-      length: 3,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Configuración · Hostelería'),
@@ -38,6 +40,11 @@ class HosteleriaConfigScreen extends ConsumerWidget {
                 text: 'Usuarios',
                 icon: Icon(Icons.manage_accounts_outlined),
               ),
+              Tab(text: 'Tarifas', icon: Icon(Icons.payments_outlined)),
+              Tab(
+                text: 'Métodos de pago',
+                icon: Icon(Icons.credit_card_outlined),
+              ),
               Tab(text: 'Sistema', icon: Icon(Icons.settings_outlined)),
             ],
           ),
@@ -48,6 +55,8 @@ class HosteleriaConfigScreen extends ConsumerWidget {
                 children: [
                   ConfigHabitacionesTab(),
                   UsuariosTab(),
+                  TarifasTiposTab(),
+                  MetodosPagoTab(),
                   HostelConfigSistemaTab(),
                 ],
               ),

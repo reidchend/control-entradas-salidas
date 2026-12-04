@@ -202,10 +202,9 @@ class _HuespedFormState extends State<HuespedForm> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   focusNode: _fTipoDocumento,
-                  initialValue:
-                      DocumentoTipo.opciones.contains(d.tipoDocumento)
-                          ? d.tipoDocumento
-                          : DocumentoTipo.cedula,
+                  initialValue: DocumentoTipo.opciones.contains(d.tipoDocumento)
+                      ? d.tipoDocumento
+                      : DocumentoTipo.cedula,
                   decoration: const InputDecoration(
                     labelText: 'Tipo de documento',
                     border: OutlineInputBorder(),
@@ -307,8 +306,8 @@ class _HuespedFormState extends State<HuespedForm> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _texto(
-                  _correo, _fCorreo, 'Correo', d, (v) => d.correo = v),
+              child:
+                  _texto(_correo, _fCorreo, 'Correo', d, (v) => d.correo = v),
             ),
           ],
         ),
