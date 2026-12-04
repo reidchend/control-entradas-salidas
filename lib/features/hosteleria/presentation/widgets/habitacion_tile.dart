@@ -117,6 +117,8 @@ class HabitacionTile extends StatelessWidget {
                     ),
                     child: Text(
                       label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -189,7 +191,7 @@ class HabitacionTile extends StatelessWidget {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 3),
+                  const Spacer(),
                   Row(
                     children: [
                       Icon(

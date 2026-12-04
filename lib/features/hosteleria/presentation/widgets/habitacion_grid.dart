@@ -53,27 +53,34 @@ class _HabitacionGridState extends State<HabitacionGrid> {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.extent(
+    // El alto se fija explícitamente (no derivado del ancho): en teléfonos la
+    // tarjeta quedaba más baja que su contenido cuando se sumaban la etiqueta
+    // "por pagar", la deuda y la ocupación, y la última fila desbordaba.
+    // Además se escala con el tamaño de texto del sistema para no recortar.
+    final escalaTexto = MediaQuery.textScalerOf(context).scale(1);
+    final altoTarjeta = (168.0 * escalaTexto).clamp(168.0, 340.0);
+    return GridView.builder(
       padding: const EdgeInsets.all(16),
-      maxCrossAxisExtent: 150,
-      childAspectRatio: 0.9,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      children: [
-        for (final hab in widget.habitaciones)
-          HabitacionTile(
-            habitacion: hab,
-            reserva: widget.reservasPorHabitacion[hab.id],
-            onTap: () => widget.onTap(hab),
-            onCambiarEstado: widget.onCambiarEstado,
-            onVerCuentas: () =>
-                widget.onVerCuentas(widget.reservasPorHabitacion[hab.id]),
-            deudaPendiente: widget.reservasPorHabitacion[hab.id] == null
-                ? null
-                : widget
-                    .deudaPorReserva[widget.reservasPorHabitacion[hab.id]!.id],
-          ),
-      ],
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
+        mainAxisExtent: altoTarjeta,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+      ),
+      itemCount: widget.habitaciones.length,
+      itemBuilder: (context, index) {
+        final hab = widget.habitaciones[index];
+        final reserva = widget.reservasPorHabitacion[hab.id];
+        return HabitacionTile(
+          habitacion: hab,
+          reserva: reserva,
+          onTap: () => widget.onTap(hab),
+          onCambiarEstado: widget.onCambiarEstado,
+          onVerCuentas: () => widget.onVerCuentas(reserva),
+          deudaPendiente:
+              reserva == null ? null : widget.deudaPorReserva[reserva.id],
+        );
+      },
     );
   }
 }
