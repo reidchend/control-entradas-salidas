@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Lycoris Hostelería · Windows (hot reload)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main_hosteleria.dart",
+      "deviceId": "windows",
+      "console": "terminal"
+    },
+    {
+      "name": "Lycoris POS · Windows (hot reload)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main_pos.dart",
+      "deviceId": "windows",
+      "console": "terminal"
+    },
+    {
+      "name": "Lycoris Inventario · Windows (hot reload)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "deviceId": "windows",
+      "console": "terminal"
+    }
+  ]
+}

@@ -1,4 +1,9 @@
 {
+  "dart.flutterSdkPath": "C:\\Users\\Restaurante\\flutter",
+  "[dart]": {
+    "editor.defaultFormatter": "dart-code.dart-code",
+    "editor.formatOnSave": true
+  },
   "[typescript]": {
     "editor.defaultFormatter": "denoland.vscode-deno"
   },

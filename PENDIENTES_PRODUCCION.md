@@ -1,0 +1,202 @@
+# Pendientes de producción (Hostelería)
+
+Checklist para migrar la BD real de Postgres. La app local (SQLite) ya funciona
+sin estos pasos; en producción el backend usa `control_app`, así que hay que
+ejecutar el DDL con el rol `postgres` y luego dar permisos a `control_app`.
+
+Ejecutar en este orden.
+
+## 1. Costo por tipo de habitación
+
+```sql
+ALTER TABLE public.tipos_habitacion
+  ADD COLUMN IF NOT EXISTS costo numeric(12,2) NOT NULL DEFAULT 0;
+```
+
+La tabla ya tiene `GRANT ALL ... TO control_app`, así que la columna nueva
+queda usable por la app sin un grant adicional.
+
+## 2. Libro de cuentas: pagos y asientos
+
+Es un ledger ligero, inspirado en el repo beta. Cada fila de
+`hosteleria_cuentas` es un asiento: `deuda` = debe (cargo) y `favor` = haber
+(crédito o devolución). El saldo del cliente es
+`SUM(debe pendiente) - SUM(haber pendiente)`.
+
+Un pago es la operación que vincula varios asientos con una misma `referencia`
+y un `pago_id`. Así el historial cuenta cuánto efectivo entró, qué deudas cubrió
+y qué sobrante quedó a favor del cliente. `monto_original` nunca se modifica:
+solo baja `monto_pendiente`.
+
+Se usa `serial`/`integer` para que los IDs sean del mismo tipo que
+`hosteleria_huespedes.id` y `hosteleria_reservas.id`. Los pagos se crean
+primero porque los asientos los referencian.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.hosteleria_pagos (
+    id serial PRIMARY KEY,
+    huesped_id integer NOT NULL REFERENCES public.hosteleria_huespedes(id),
+    reserva_id integer REFERENCES public.hosteleria_reservas(id),
+    metodo text NOT NULL,
+    monto numeric(12,2) NOT NULL DEFAULT 0,
+    monto_efectivo numeric(12,2),
+    monto_favor numeric(12,2),
+    referencia text,
+    creado_en timestamptz DEFAULT now(),
+    notas text
+);
+
+CREATE TABLE IF NOT EXISTS public.hosteleria_cuentas (
+    id serial PRIMARY KEY,
+    huesped_id integer NOT NULL REFERENCES public.hosteleria_huespedes(id),
+    reserva_id integer REFERENCES public.hosteleria_reservas(id),
+    tipo text NOT NULL DEFAULT 'deuda',
+    descripcion text NOT NULL,
+    monto numeric(12,2) NOT NULL DEFAULT 0,
+    monto_original numeric(12,2),
+    monto_pendiente numeric(12,2),
+    pago_id integer REFERENCES public.hosteleria_pagos(id),
+    referencia text,
+    estado text NOT NULL DEFAULT 'pendiente',
+    creado_en timestamptz DEFAULT now(),
+    pagado_en timestamptz
+);
+
+-- Si las tablas ya existían en producción:
+ALTER TABLE public.hosteleria_pagos
+    ADD COLUMN IF NOT EXISTS referencia text,
+    ADD COLUMN IF NOT EXISTS monto_efectivo numeric(12,2),
+    ADD COLUMN IF NOT EXISTS monto_favor numeric(12,2);
+
+UPDATE public.hosteleria_pagos
+   SET referencia = COALESCE(referencia, 'PAGO-' || id || ' · ' || COALESCE(metodo, 'Efectivo')),
+       monto_efectivo = COALESCE(monto_efectivo, monto),
+       monto_favor = COALESCE(monto_favor, 0)
+ WHERE referencia IS NULL OR monto_efectivo IS NULL OR monto_favor IS NULL;
+
+ALTER TABLE public.hosteleria_cuentas
+    ADD COLUMN IF NOT EXISTS monto_original numeric(12,2),
+    ADD COLUMN IF NOT EXISTS monto_pendiente numeric(12,2),
+    ADD COLUMN IF NOT EXISTS pago_id integer REFERENCES public.hosteleria_pagos(id),
+    ADD COLUMN IF NOT EXISTS referencia text;
+
+UPDATE public.hosteleria_cuentas
+   SET monto_original = COALESCE(monto_original, monto),
+       monto_pendiente = COALESCE(
+           monto_pendiente,
+           CASE WHEN estado = 'pendiente' THEN monto ELSE 0 END
+       )
+ WHERE monto_original IS NULL OR monto_pendiente IS NULL;
+
+CREATE TABLE IF NOT EXISTS public.hosteleria_pago_aplicaciones (
+    id serial PRIMARY KEY,
+    pago_id integer NOT NULL REFERENCES public.hosteleria_pagos(id),
+    cuenta_id integer NOT NULL REFERENCES public.hosteleria_cuentas(id),
+    monto numeric(12,2) NOT NULL DEFAULT 0,
+    creado_en timestamptz DEFAULT now(),
+    UNIQUE (pago_id, cuenta_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_huesped
+  ON public.hosteleria_cuentas(huesped_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_reserva
+  ON public.hosteleria_cuentas(reserva_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_estado
+  ON public.hosteleria_cuentas(estado);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_huesped
+  ON public.hosteleria_pagos(huesped_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_pago_aplicaciones_pago
+  ON public.hosteleria_pago_aplicaciones(pago_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_pago_aplicaciones_cuenta
+  ON public.hosteleria_pago_aplicaciones(cuenta_id);
+```
+
+Si la crea el rol `postgres`, `control_app` no podrá leer/escribir hasta que se
+le den permisos (igual que con el resto de tablas del backup):
+
+```sql
+ALTER TABLE public.hosteleria_cuentas OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_cuentas_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_cuentas TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_cuentas_id_seq TO control_app;
+
+ALTER TABLE public.hosteleria_pagos OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_pagos_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_pagos TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_pagos_id_seq TO control_app;
+
+ALTER TABLE public.hosteleria_pago_aplicaciones OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_pago_aplicaciones_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_pago_aplicaciones TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_pago_aplicaciones_id_seq TO control_app;
+```
+
+También quedó resumido en
+`supabase/migrations/20261130000000_hosteleria_pagos.sql`. **No ejecutar sin
+autorización** con el rol `postgres`.
+
+## 3. Métodos de pago
+
+Solo Efectivo está habilitado por ahora. La tabla guarda los requisitos para
+poder agregar otros métodos más adelante sin cambiar el esquema.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.hosteleria_metodos_pago (
+    id serial PRIMARY KEY,
+    codigo text NOT NULL UNIQUE,
+    nombre text NOT NULL,
+    requisitos text NOT NULL DEFAULT '[]',
+    activo boolean NOT NULL DEFAULT true,
+    creado_en timestamptz DEFAULT now()
+);
+
+INSERT INTO public.hosteleria_metodos_pago (codigo, nombre, requisitos, activo)
+VALUES ('efectivo', 'Efectivo', '["monto_recibido"]', true)
+ON CONFLICT (codigo) DO NOTHING;
+```
+
+Permisos (la tabla la crea `postgres`, no `control_app`):
+
+```sql
+ALTER TABLE public.hosteleria_metodos_pago OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_metodos_pago_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_metodos_pago TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_metodos_pago_id_seq TO control_app;
+```
+
+## 4. Costos iniciales (datos)
+
+El DDL deja `costo = 0`, y con costo 0 el check-in **no genera deuda**. Cargar
+los valores de ejemplo (los mismos que en SQLite):
+
+```sql
+UPDATE public.tipos_habitacion
+   SET costo = CASE nombre
+       WHEN 'Individual'   THEN 20
+       WHEN 'Matrimonial'  THEN 25
+       WHEN 'Suite'        THEN 35
+       WHEN 'Doble'        THEN 30
+       WHEN 'Triple'       THEN 40
+       WHEN 'Quintuple'    THEN 50
+       ELSE costo
+   END,
+   updated_at = now()
+ WHERE nombre IN ('Individual','Matrimonial','Suite','Doble','Triple','Quintuple');
+```
+
+Después se pueden cambiar desde `Configuración → Tarifas` en Hostelería.
+
+## 5. Verificación rápida
+
+```sql
+SELECT id, nombre, capacidad, costo FROM public.tipos_habitacion ORDER BY id;
+SELECT count(*) FROM public.hosteleria_cuentas;
+SELECT tablename, tableowner FROM pg_tables WHERE tablename IN (
+  'hosteleria_cuentas', 'hosteleria_metodos_pago'
+);
+SELECT codigo, nombre, requisitos FROM public.hosteleria_metodos_pago;
+```
+
+Esperado: 6 filas con costos 20/25/35/30/40/50, la tabla de cuentas vacía, una
+fila `efectivo` con `["monto_recibido"]` y `tableowner = control_app` en ambas
+tablas nuevas.
