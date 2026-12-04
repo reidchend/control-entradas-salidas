@@ -69,14 +69,14 @@ class HabitacionTile extends StatelessWidget {
     final info =
         [habitacion.piso, habitacion.tipo].whereType<String>().join(' · ');
 
-    // Con deuda pendiente toda la tarjeta se pinta de amarillo intenso para
-    // no confundirse con el naranja de "reservada". El texto usa una tinta
-    // oscura para mantener contraste sobre el amarillo.
+    // Con deuda pendiente la tarjeta se pinta de amarillo suave para no
+    // confundirse con el naranja de "reservada" sin tapar el contenido. El
+    // texto usa la tinta definida por el tema para mantener contraste.
     final tieneDeuda = deudaPendiente != null;
-    final amarillo = appColor(context, 'deuda');
-    final tinta = tieneDeuda ? appColor(context, 'on_deuda') : scheme.onSurface;
+    final tinta =
+        tieneDeuda ? appColor(context, 'deuda_texto') : scheme.onSurface;
     final tintaSuave = tieneDeuda
-        ? appColor(context, 'on_deuda').withValues(alpha: 0.75)
+        ? appColor(context, 'deuda_texto').withValues(alpha: 0.78)
         : scheme.onSurfaceVariant;
     final colorEtiqueta = tieneDeuda ? appColor(context, 'deuda_borde') : color;
     final borde = tieneDeuda
@@ -85,10 +85,7 @@ class HabitacionTile extends StatelessWidget {
 
     return Material(
       color: tieneDeuda
-          ? Color.alphaBlend(
-              amarillo.withValues(alpha: 0.82),
-              scheme.surfaceContainer,
-            )
+          ? appColor(context, 'deuda_fondo')
           : Color.alphaBlend(
               color.withValues(alpha: 0.10),
               scheme.surfaceContainer,
@@ -139,7 +136,7 @@ class HabitacionTile extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: tieneDeuda
-                          ? appColor(context, 'on_deuda')
+                          ? appColor(context, 'deuda_texto')
                               .withValues(alpha: 0.10)
                           : color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),

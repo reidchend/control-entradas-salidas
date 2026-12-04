@@ -4,7 +4,7 @@
 /// única y fácil de ajustar:
 ///   reservada (naranja) → OP por horas (azul claro) → ocupada (verde)
 ///   → aseo (morado chillón) → mantenimiento (gris) → disponible (morado theme).
-/// Una estancia con deuda pendiente se destaca en amarillo intenso ("por pagar").
+/// Una estancia con deuda pendiente se destaca en amarillo ("por pagar").
 library;
 
 import 'package:flutter/material.dart';
