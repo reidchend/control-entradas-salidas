@@ -38,6 +38,9 @@ class AppColors {
     // para distinguirse del naranja de "reservada".
     'deuda': '#F4FF00',
     'deuda_borde': '#6B7000',
+    // Fondo oscuro de la etiqueta "por pagar" para que el texto amarillo
+    // resalte igual que el borde.
+    'deuda_chip': '#4A4E00',
     // Azul claro para estancias por horas (OP).
     'light_blue': '#81D4FA',
     'white': '#FFFFFF',
@@ -92,6 +95,9 @@ class AppColors {
     // para distinguirse del naranja de "reservada".
     'deuda': '#F4FF00',
     'deuda_borde': '#F4FF00',
+    // Fondo oscuro de la etiqueta "por pagar" para que el texto amarillo
+    // resalte igual que el borde.
+    'deuda_chip': '#2E3000',
     // En tema claro se usa un azul más oscuro para mantener contraste sobre
     // la tarjeta blanca.
     'light_blue': '#0288D1',

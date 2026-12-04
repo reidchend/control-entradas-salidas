@@ -81,13 +81,13 @@ class HabitacionTile extends StatelessWidget {
     final tintaSuave = scheme.onSurfaceVariant;
     final colorEtiqueta = tieneDeuda ? textoDeuda : color;
     final borde = tieneDeuda
-        ? colorDeuda.withValues(alpha: 0.70)
+        ? colorDeuda.withValues(alpha: 0.90)
         : color.withValues(alpha: 0.60);
 
     return Material(
       color: tieneDeuda
           ? Color.alphaBlend(
-              colorDeuda.withValues(alpha: esOscuro ? 0.18 : 0.30),
+              colorDeuda.withValues(alpha: esOscuro ? 0.28 : 0.50),
               scheme.surfaceContainer,
             )
           : Color.alphaBlend(
@@ -116,7 +116,7 @@ class HabitacionTile extends StatelessWidget {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: tieneDeuda ? textoDeuda : color,
+                          color: tieneDeuda ? colorDeuda : color,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -138,7 +138,7 @@ class HabitacionTile extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: tieneDeuda
-                          ? colorDeuda.withValues(alpha: 0.20)
+                          ? appColor(context, 'deuda_chip')
                           : color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
                     ),
@@ -148,8 +148,8 @@ class HabitacionTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colorEtiqueta,
+                        fontWeight: FontWeight.w700,
+                        color: tieneDeuda ? colorDeuda : color,
                       ),
                     ),
                   ),
