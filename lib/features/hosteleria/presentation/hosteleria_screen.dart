@@ -19,7 +19,6 @@ import 'widgets/habitaciones_timeline.dart';
 import 'widgets/hostel_rango_nav.dart';
 import 'widgets/hostel_top_bar.dart';
 import 'widgets/hostel_vista_selector.dart';
-import 'widgets/reservas_panel.dart';
 
 /// Pantalla principal de Lycoris Hosteleria: grid de habitaciones con estado y
 /// panel de reservas. Orquesta widgets y diálogos (separación por
@@ -149,6 +148,7 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
     final vista = ref.watch(hostelVistaProvider);
     final ancla = ref.watch(hostelAnclaProvider);
     final modoPruebas = ref.watch(hostelModoPruebasProvider);
+    final estadoActual = habs.valueOrNull;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -178,21 +178,47 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
                             horizontal: 16, vertical: 8),
                         child: Row(
                           children: [
-                            HostelVistaSelector(
-                              vista: vista,
-                              onChanged: (v) => ref
-                                  .read(hostelVistaProvider.notifier)
-                                  .state = v,
-                            ),
-                            const Spacer(),
-                            if (vista != HostelVista.actual)
-                              HostelRangoNav(
-                                vista: vista,
-                                ancla: ancla,
-                                onMover: (d) => ref
-                                    .read(hostelAnclaProvider.notifier)
-                                    .state = d,
+                            // El selector puede desplazarse en horizontal en
+                            // teléfonos angostos; el botón Reservar queda
+                            // siempre visible a la derecha.
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    HostelVistaSelector(
+                                      vista: vista,
+                                      onChanged: (v) => ref
+                                          .read(hostelVistaProvider.notifier)
+                                          .state = v,
+                                    ),
+                                    if (vista != HostelVista.actual) ...[
+                                      const SizedBox(width: 12),
+                                      HostelRangoNav(
+                                        vista: vista,
+                                        ancla: ancla,
+                                        onMover: (d) => ref
+                                            .read(hostelAnclaProvider.notifier)
+                                            .state = d,
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.icon(
+                              key: const Key('btn_reservar_habitacion'),
+                              onPressed: estadoActual == null
+                                  ? null
+                                  : () => _nuevaReserva(
+                                        context,
+                                        ref,
+                                        estadoActual.habitaciones,
+                                      ),
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Reservar'),
+                            ),
                           ],
                         ),
                       ),
@@ -242,25 +268,14 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   Widget _vistaActual(
       BuildContext context, WidgetRef ref, HostelEstado estado) {
     final reservaDe = estado.reservasPorHabitacion;
-    return Column(
-      children: [
-        Expanded(
-          child: HabitacionGrid(
-            habitaciones: estado.habitaciones,
-            reservasPorHabitacion: reservaDe,
-            onTap: (hab) =>
-                _abrirHabitacion(context, ref, hab, reserva: reservaDe[hab.id]),
-            onCambiarEstado: (c) => _cambiarEstadoHabitacion(context, ref, c),
-            onVerCuentas: (reserva) => _verCuentas(context, ref, reserva),
-            deudaPorReserva: estado.deudaPorReserva,
-          ),
-        ),
-        ReservasPanel(
-          reservas: estado.reservasActivas,
-          onReservar: () => _nuevaReserva(context, ref, estado.habitaciones),
-          onRefresh: () => _invalidar(ref),
-        ),
-      ],
+    return HabitacionGrid(
+      habitaciones: estado.habitaciones,
+      reservasPorHabitacion: reservaDe,
+      onTap: (hab) =>
+          _abrirHabitacion(context, ref, hab, reserva: reservaDe[hab.id]),
+      onCambiarEstado: (c) => _cambiarEstadoHabitacion(context, ref, c),
+      onVerCuentas: (reserva) => _verCuentas(context, ref, reserva),
+      deudaPorReserva: estado.deudaPorReserva,
     );
   }
 
