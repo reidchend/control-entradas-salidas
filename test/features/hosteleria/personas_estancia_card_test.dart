@@ -61,6 +61,49 @@ void main() {
     expect(acompanantes, hasLength(1));
     expect(acompanantes.single.huesped?.nombreCompleto, 'Luis Gómez');
     expect(acompanantes.single.huesped?.documento, 'V-22222222');
+
+    // Un acompañante que llega después se puede sumar a la estancia.
+    final tardio = await repo.saveHuesped(
+      nombre: 'Marta',
+      apellido: 'Ruiz',
+      tipoDocumento: DocumentoTipo.cedula,
+      numeroDocumento: 'V-33333333',
+    );
+    await repo.agregarAcompananteAReserva(
+      reservaId: reserva.id,
+      acompanante: tardio,
+      capacidadMax: 3,
+    );
+    expect(await repo.getPersonasDeReserva(reserva.id), hasLength(3));
+
+    // No se permite superar la capacidad de la habitación.
+    final extra = await repo.saveHuesped(
+      nombre: 'Pedro',
+      apellido: 'Díaz',
+      tipoDocumento: DocumentoTipo.cedula,
+      numeroDocumento: 'V-44444444',
+    );
+    await expectLater(
+      repo.agregarAcompananteAReserva(
+        reservaId: reserva.id,
+        acompanante: extra,
+        capacidadMax: 3,
+      ),
+      throwsA(isA<Exception>()),
+    );
+
+    // Un vehículo que llega después también se agrega.
+    await repo.agregarVehiculoAReserva(
+      reservaId: reserva.id,
+      vehiculo: const HostelVehiculoInput(
+        placa: 'abc-123',
+        modelo: 'Toyota Corolla',
+      ),
+    );
+    final vehiculos = await repo.getVehiculosDeReserva(reserva.id);
+    expect(vehiculos, hasLength(1));
+    expect(vehiculos.single.placa, 'ABC-123');
+    expect(vehiculos.single.modelo, 'Toyota Corolla');
   });
 
   testWidgets('la tarjeta muestra el nombre y documento del acompañante',
@@ -113,5 +156,77 @@ void main() {
     );
 
     expect(find.text('Sin acompañantes registrados.'), findsOneWidget);
+  });
+
+  testWidgets('permite agregar acompañante y vehículo desde la tarjeta',
+      (tester) async {
+    var acompanantes = 0;
+    var vehiculos = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(mode: ThemeMode.light).theme,
+        home: Scaffold(
+          body: PersonasEstanciaContenido(
+            personas: const [
+              HostelPersona(
+                id: 1,
+                reservaId: 10,
+                huespedId: 1,
+                rol: 'titular',
+              ),
+            ],
+            capacidadMax: 2,
+            onAgregarAcompanante: () => acompanantes++,
+            onAgregarVehiculo: () => vehiculos++,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Agregar acompañante'));
+    await tester.tap(find.text('Agregar vehículo'));
+
+    expect(acompanantes, 1);
+    expect(vehiculos, 1);
+  });
+
+  testWidgets('bloquea agregar acompañante cuando la capacidad está completa',
+      (tester) async {
+    var acompanantes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(mode: ThemeMode.light).theme,
+        home: Scaffold(
+          body: PersonasEstanciaContenido(
+            personas: const [
+              HostelPersona(
+                id: 1,
+                reservaId: 10,
+                huespedId: 1,
+                rol: 'titular',
+              ),
+              HostelPersona(
+                id: 2,
+                reservaId: 10,
+                huespedId: 2,
+                rol: 'acompanante',
+              ),
+            ],
+            capacidadMax: 2,
+            puedeAgregarAcompanante: false,
+            onAgregarAcompanante: () => acompanantes++,
+            onAgregarVehiculo: () {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Agregar acompañante'), warnIfMissed: false);
+
+    expect(acompanantes, 0);
+    expect(
+      find.text('Capacidad completa: 2/2 personas.'),
+      findsOneWidget,
+    );
   });
 }

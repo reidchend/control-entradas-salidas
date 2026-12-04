@@ -16,17 +16,23 @@ class ReservaDetalleCard extends StatelessWidget {
     super.key,
     required this.habitacion,
     required this.reserva,
+    this.onEditarTitular,
   });
 
   final Habitacion habitacion;
   final HostelReserva reserva;
+  final VoidCallback? onEditarTitular;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HabitacionDetalleHeader(habitacion: habitacion, reserva: reserva),
+        HabitacionDetalleHeader(
+          habitacion: habitacion,
+          reserva: reserva,
+          onEditarTitular: onEditarTitular,
+        ),
         const SizedBox(height: 12),
         HabitacionDetalleDatos(reserva: reserva),
       ],

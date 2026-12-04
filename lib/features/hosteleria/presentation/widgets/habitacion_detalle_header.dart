@@ -12,10 +12,14 @@ class HabitacionDetalleHeader extends StatelessWidget {
     super.key,
     required this.habitacion,
     required this.reserva,
+    this.onEditarTitular,
   });
 
   final Habitacion habitacion;
   final HostelReserva reserva;
+
+  /// Abre la edición de la ficha del huésped principal.
+  final VoidCallback? onEditarTitular;
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +130,18 @@ class HabitacionDetalleHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.person_outline, color: scheme.onSurfaceVariant),
+                if (onEditarTitular != null)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Editar'),
+                    onPressed: onEditarTitular,
+                  )
+                else
+                  Icon(Icons.person_outline, color: scheme.onSurfaceVariant),
               ],
             ),
           ),

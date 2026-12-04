@@ -586,6 +586,37 @@ class HosteleriaRepository {
     return rows.map(HostelVehiculo.fromMap).toList();
   }
 
+  /// Agrega un acompañante a una estancia ya creada (llega después).
+  ///
+  /// Valida la capacidad de la habitación contando titular + acompañantes.
+  Future<void> agregarAcompananteAReserva({
+    required int reservaId,
+    required HostelHuesped acompanante,
+    required int capacidadMax,
+  }) async {
+    final personas = await getPersonasDeReserva(reservaId);
+    _validarCapacidad(personas.length + 1, capacidadMax);
+    if (personas.any((p) => p.huespedId == acompanante.id)) {
+      throw Exception('Ese acompañante ya está registrado en la estancia.');
+    }
+    await _db.insert('hosteleria_reserva_personas', {
+      'reserva_id': reservaId,
+      'huesped_id': acompanante.id,
+      'rol': 'acompanante',
+    });
+  }
+
+  /// Agrega un vehículo a una estancia ya creada (llega después).
+  Future<void> agregarVehiculoAReserva({
+    required int reservaId,
+    required HostelVehiculoInput vehiculo,
+  }) async {
+    if (vehiculo.placa.trim().isEmpty) {
+      throw Exception('Ingrese la placa del vehículo.');
+    }
+    await _insertVehiculos(_db, reservaId, [vehiculo]);
+  }
+
   Future<HostelReserva?> _getReservaById(int id) async {
     final rows = await _db.executeSql(
       'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '

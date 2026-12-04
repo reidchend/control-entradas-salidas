@@ -9,6 +9,7 @@ import '../widgets/habitacion_detalle_cards.dart';
 import '../widgets/observacion_estancia_card.dart';
 import '../widgets/personas_estancia_card.dart';
 import 'checkin_reserva_dialog.dart';
+import 'editar_huesped_dialog.dart';
 import 'pagar_cuenta_dialog.dart';
 
 /// Detalle/acciones de una habitación: reservar, check-in (directo o desde
@@ -35,6 +36,9 @@ class HabitacionDetalleDialog extends StatefulWidget {
 class _HabitacionDetalleDialogState extends State<HabitacionDetalleDialog> {
   bool _cargando = false;
 
+  /// Marca si se agregaron personas/vehículos para refrescar el grid al cerrar.
+  bool _cambios = false;
+
   /// El panel de cuentas arranca abierto y se pliega desde la esquina superior
   /// derecha del modal.
   bool _cuentasExpandidas = true;
@@ -60,6 +64,33 @@ class _HabitacionDetalleDialogState extends State<HabitacionDetalleDialog> {
     if (!mounted) return;
     setState(() => _cargando = false);
     Navigator.pop(context, true);
+  }
+
+  Future<void> _editarTitular() async {
+    final r = widget.reserva;
+    if (r == null) return;
+    try {
+      final huesped = await widget.repo.getHuespedById(r.huespedId);
+      if (!mounted) return;
+      if (huesped == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se encontró la ficha del titular.')),
+        );
+        return;
+      }
+      final guardado = await showEditarHuespedDialog(
+        context,
+        repo: widget.repo,
+        huesped: huesped,
+      );
+      // Se cierra el modal para que la tarjeta del grid tome el nombre nuevo.
+      if (guardado && mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo editar la ficha: $e')),
+      );
+    }
   }
 
   Future<void> _renovarEstancia() async {
@@ -150,9 +181,18 @@ class _HabitacionDetalleDialogState extends State<HabitacionDetalleDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (r != null) ...[
-          ReservaDetalleCard(habitacion: hab, reserva: r),
+          ReservaDetalleCard(
+            habitacion: hab,
+            reserva: r,
+            onEditarTitular: _editarTitular,
+          ),
           const SizedBox(height: 12),
-          PersonasEstanciaCard(reserva: r, repo: widget.repo),
+          PersonasEstanciaCard(
+            reserva: r,
+            repo: widget.repo,
+            capacidadMax: hab.maxPersonas,
+            onChanged: () => _cambios = true,
+          ),
         ] else
           EstadoDetalleCard(habitacion: hab),
         if (ocupada) ...[
@@ -237,7 +277,7 @@ class _HabitacionDetalleDialogState extends State<HabitacionDetalleDialog> {
             ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context, _cambios),
           child: const Text('Cerrar'),
         ),
         if (bloqueada)
