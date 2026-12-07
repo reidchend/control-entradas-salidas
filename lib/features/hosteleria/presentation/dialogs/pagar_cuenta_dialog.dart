@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formato_moneda.dart';
 import '../../data/cuenta_models.dart';
 import '../../data/hosteleria_repository.dart';
 import '../../data/metodo_pago_models.dart';
+import '../widgets/pago_multi_form.dart';
+import 'tasa_cambio_dialog.dart';
 
 /// Abre el modal de pago con una o varias deudas seleccionables.
 /// Mantiene una firma de compatibilidad para una sola cuenta.
@@ -41,7 +42,7 @@ Future<bool> showPagarCuentasDialog(
 }
 
 /// Modal de pago: elige qué deudas paga, aplica saldo a favor si quiere y
-/// muestra el resultado antes de confirmar.
+/// arma el cobro con uno o varios métodos antes de confirmar.
 class PagarCuentasDialog extends StatefulWidget {
   const PagarCuentasDialog({
     super.key,
@@ -59,12 +60,13 @@ class PagarCuentasDialog extends StatefulWidget {
 }
 
 class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
-  final TextEditingController _montoCtrl = TextEditingController();
   late final Set<int> _seleccionadas = {
     for (final c in widget.cuentas) c.id,
   };
   List<MetodoPago> _metodos = const [MetodoPago.efectivoPorDefecto];
-  String _metodo = MetodoPago.efectivo;
+  List<LineaPago> _lineas = const [];
+  double _tasa = 0;
+  String _tasaActualizadaEn = '';
   bool _usarFavor = false;
   bool _cargando = true;
   bool _guardando = false;
@@ -76,21 +78,19 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
     _cargar();
   }
 
-  @override
-  void dispose() {
-    _montoCtrl.dispose();
-    super.dispose();
-  }
-
   Future<void> _cargar() async {
     try {
       final metodos = await widget.repo.cuentas.metodosPago();
+      final tasa = await widget.repo.cuentas.tasaCambio();
+      final tasaFecha = await widget.repo.cuentas.tasaCambioActualizadaEn();
       if (!mounted) return;
       setState(() {
         _metodos = metodos.where((m) => m.activo).toList();
         if (_metodos.isEmpty) {
           _metodos = const [MetodoPago.efectivoPorDefecto];
         }
+        _tasa = tasa;
+        _tasaActualizadaEn = tasaFecha;
         _cargando = false;
       });
     } catch (e) {
@@ -102,25 +102,39 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
     }
   }
 
-  MetodoPago get _seleccionado => _metodos.firstWhere(
-        (m) => m.codigo == _metodo,
-        orElse: () => MetodoPago.efectivoPorDefecto,
-      );
-
-  double get _recibido =>
-      double.tryParse(_montoCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-
   double get _totalSeleccionado => widget.cuentas
       .where((c) => _seleccionadas.contains(c.id))
       .fold(0.0, (sum, c) => sum + c.saldoPendiente);
 
+  double get _totalLineas =>
+      _lineas.fold<double>(0, (sum, linea) => sum + linea.montoUsd);
+
   double get _favorAplicado {
     if (!_usarFavor || widget.favorDisponible <= 0) return 0;
-    // El repositorio consume saldo a favor solo hasta cubrir la deuda
-    // seleccionada; el aviso debe mostrar el mismo número.
-    final falta = _totalSeleccionado - _recibido;
-    if (falta <= 0) return 0;
+    final falta = _totalSeleccionado - _totalLineas;
+    if (falta <= 0.005) return 0;
     return widget.favorDisponible < falta ? widget.favorDisponible : falta;
+  }
+
+  Future<void> _editarTasa() async {
+    final nueva = await showTasaCambioDialog(
+      context,
+      inicial: _tasa,
+      actualizadaEn: _tasaActualizadaEn,
+    );
+    if (nueva == null || nueva <= 0 || !mounted) return;
+    try {
+      await widget.repo.cuentas.guardarTasaCambio(nueva);
+      final fecha = await widget.repo.cuentas.tasaCambioActualizadaEn();
+      if (!mounted) return;
+      setState(() {
+        _tasa = nueva;
+        _tasaActualizadaEn = fecha;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'No se pudo guardar la tasa: $e');
+    }
   }
 
   Future<void> _confirmar() async {
@@ -128,8 +142,8 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
       setState(() => _error = 'Seleccione al menos una deuda.');
       return;
     }
-    if (_recibido <= 0 && _favorAplicado <= 0) {
-      setState(() => _error = 'Ingrese el monto recibido o use saldo a favor.');
+    if (_totalLineas <= 0.005 && _favorAplicado <= 0.005) {
+      setState(() => _error = 'Agregue un cobro o use saldo a favor.');
       return;
     }
     setState(() {
@@ -139,10 +153,12 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
     try {
       final resultado = await widget.repo.cuentas.registrarPago(
         pago: PagoCheckin(
-          metodo: _metodo,
-          montoRecibido: _recibido,
-          usarSaldoFavor: _usarFavor,
+          metodo:
+              _lineas.isNotEmpty ? _lineas.first.metodo : MetodoPago.efectivo,
+          montoRecibido: _totalLineas,
+          usarSaldoFavor: _favorAplicado > 0.005,
           cuentaIds: _seleccionadas.toList(),
+          lineas: _lineas,
         ),
         huespedId: widget.cuentas.first.huespedId,
       );
@@ -169,13 +185,12 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final metodo = _seleccionado;
     final total = _totalSeleccionado;
 
     return AlertDialog(
       title: const Text('Pagar deudas'),
       content: SizedBox(
-        width: 430,
+        width: 560,
         child: _cargando
             ? const SizedBox(
                 height: 120, child: Center(child: CircularProgressIndicator()))
@@ -241,42 +256,23 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
                           'Usar saldo a favor (${formatoMoneda(widget.favorDisponible)})',
                           style: const TextStyle(fontSize: 12.5),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: _metodo,
-                      decoration: const InputDecoration(
-                        labelText: 'Método de pago',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        for (final m in _metodos)
-                          DropdownMenuItem(
-                              value: m.codigo, child: Text(m.nombre)),
-                      ],
-                      onChanged: (v) =>
-                          setState(() => _metodo = v ?? MetodoPago.efectivo),
-                    ),
-                    if (metodo.requiereMontoRecibido) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _montoCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: InputDecoration(
-                          labelText: _usarFavor
-                              ? 'Monto recibido (opcional)'
-                              : 'Monto recibido',
-                          hintText: 'Ej: 25.00',
-                          border: const OutlineInputBorder(),
-                          helperText: 'Cantidad entregada por el cliente',
+                        subtitle: const Text(
+                          'Se aplica después de los cobros, sin descontarlo automáticamente.',
+                          style: TextStyle(fontSize: 10.5),
                         ),
-                        onChanged: (_) => setState(() {}),
                       ),
                     ],
-                    const SizedBox(height: 14),
-                    _resultado(_recibido + _favorAplicado, total),
+                    const SizedBox(height: 12),
+                    PagoMultiForm(
+                      metodos: _metodos,
+                      total: total,
+                      credito: _favorAplicado,
+                      tasa: _tasa,
+                      tasaActualizadaEn: _tasaActualizadaEn,
+                      onLineasChanged: (lineas) =>
+                          setState(() => _lineas = lineas),
+                      onEditarTasa: _editarTasa,
+                    ),
                     if (_error.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       SelectableText(
@@ -298,58 +294,6 @@ class _PagarCuentasDialogState extends State<PagarCuentasDialog> {
           child: Text(_guardando ? 'Guardando…' : 'Confirmar pago'),
         ),
       ],
-    );
-  }
-
-  Widget _resultado(double pagando, double deuda) {
-    final scheme = Theme.of(context).colorScheme;
-    final diff = pagando - deuda;
-    late final IconData icono;
-    late final Color color;
-    late final String texto;
-    if (pagando <= 0) {
-      (icono, color, texto) = (
-        Icons.info_outline,
-        scheme.onSurfaceVariant,
-        'Ingrese el monto recibido para calcular el resultado.',
-      );
-    } else if (diff.abs() < 0.005) {
-      (icono, color, texto) = (
-        Icons.check_circle_outline,
-        appColor(context, 'success'),
-        'Pago exacto. Las deudas seleccionadas quedan saldadas.',
-      );
-    } else if (diff < 0) {
-      (icono, color, texto) = (
-        Icons.warning_amber_outlined,
-        appColor(context, 'warning'),
-        'Faltan ${formatoMoneda(-diff)}. Quedarán pendientes.',
-      );
-    } else {
-      (icono, color, texto) = (
-        Icons.account_balance_wallet_outlined,
-        appColor(context, 'info'),
-        'Sobra ${formatoMoneda(diff)}. Quedará como saldo a favor.',
-      );
-    }
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icono, size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(texto, style: TextStyle(color: color, fontSize: 12.5)),
-          ),
-        ],
-      ),
     );
   }
 }

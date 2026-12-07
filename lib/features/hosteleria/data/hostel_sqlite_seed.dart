@@ -65,19 +65,30 @@ Future<int> ensureTiposHabitacion(SqliteDbBackend db) async {
   return insertados;
 }
 
-/// Garantiza que exista el método Efectivo con su requisito de monto recibido.
+/// Completa el catálogo de métodos de pago sin duplicar los que ya existen.
 ///
-/// Es idempotente: no sobrescribe configuraciones futuras de otros métodos.
-Future<void> ensureMetodosPago(SqliteDbBackend db) async {
+/// Es idempotente: una BD vieja que solo tenía Efectivo recibe los métodos
+/// nuevos, y no se sobrescriben nombres/requisitos configurados a mano.
+Future<int> ensureMetodosPago(SqliteDbBackend db) async {
   final filas = await db.executeSql(
-    "SELECT id FROM hosteleria_metodos_pago WHERE codigo = 'efectivo' LIMIT 1",
+    'SELECT codigo FROM hosteleria_metodos_pago',
   );
-  if (filas.isNotEmpty) return;
-  await db.insert('hosteleria_metodos_pago', {
-    'codigo': MetodoPago.efectivo,
-    'nombre': 'Efectivo',
-    'requisitos': jsonEncode(const [MetodoPagoRequisito.montoRecibido]),
-    'activo': 1,
-    'creado_en': DateTime.now().toIso8601String(),
-  });
+  final existentes = <String>{
+    for (final fila in filas)
+      if (fila['codigo'] is String) fila['codigo'] as String,
+  };
+
+  var insertados = 0;
+  for (final metodo in MetodoPago.catalogo) {
+    if (existentes.contains(metodo.codigo)) continue;
+    await db.insert('hosteleria_metodos_pago', {
+      'codigo': metodo.codigo,
+      'nombre': metodo.nombre,
+      'requisitos': jsonEncode(metodo.requisitos),
+      'activo': 1,
+      'creado_en': DateTime.now().toIso8601String(),
+    });
+    insertados++;
+  }
+  return insertados;
 }

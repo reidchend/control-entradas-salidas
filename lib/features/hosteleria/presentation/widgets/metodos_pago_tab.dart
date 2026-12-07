@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/hosteleria_providers.dart';
 import '../../data/metodo_pago_models.dart';
+import 'metodo_pago_visual.dart';
 
-/// Configuración de métodos de pago del check-in.
+/// Configuración de métodos de pago.
 ///
-/// Por ahora Efectivo es el único método habilitado y solo pide el monto
-/// recibido. La tabla ya guarda requisitos para agregar otros métodos después.
+/// El catálogo se siembra en la base local y aquí se muestra qué requisitos
+/// pide cada método al cobrar. La tasa USD -> Bs se administra desde el modal
+/// de pago, que es donde se necesita.
 class MetodosPagoTab extends ConsumerWidget {
   const MetodosPagoTab({super.key});
 
@@ -34,7 +36,8 @@ class MetodosPagoTab extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Estos métodos se ofrecen al pagar la habitación durante el check-in.',
+              'Estos métodos se ofrecen al cobrar deudas y en el paso de pago '
+              'del check-in. Se pueden combinar varios en una misma operación.',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
             ),
             const SizedBox(height: 16),
@@ -58,9 +61,9 @@ class MetodosPagoTab extends ConsumerWidget {
                     const SizedBox(height: 16),
                     _Mensaje(
                       icono: Icons.info_outline,
-                      texto:
-                          'Por ahora solo Efectivo está habilitado para cobrar. '
-                          'Los demás métodos se agregarán más adelante.',
+                      texto: 'Los montos del libro se guardan en dólares. Los '
+                          'métodos en bolívares usan la tasa configurada en el '
+                          'modal de pago y muestran su equivalente en USD.',
                       color: scheme.onSurfaceVariant,
                     ),
                   ],
@@ -82,6 +85,7 @@ class _MetodoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final color = MetodoPagoVisual.color(metodo.codigo);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -91,8 +95,11 @@ class _MetodoCard extends StatelessWidget {
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: scheme.primaryContainer,
-                  child: Icon(Icons.money, color: scheme.onPrimaryContainer),
+                  backgroundColor: color.withValues(alpha: 0.16),
+                  child: Icon(
+                    MetodoPagoVisual.icono(metodo.codigo),
+                    color: color,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -102,15 +109,20 @@ class _MetodoCard extends StatelessWidget {
                       Text(metodo.nombre,
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 15)),
-                      Text('Código: ${metodo.codigo}',
-                          style: TextStyle(
-                              fontSize: 11, color: scheme.onSurfaceVariant)),
+                      Text(
+                        MetodoPagoVisual.descripcion(metodo.codigo),
+                        style: TextStyle(
+                            fontSize: 11, color: scheme.onSurfaceVariant),
+                      ),
                     ],
                   ),
                 ),
                 Chip(
-                  avatar: const Icon(Icons.check_circle_outline, size: 16),
-                  label: const Text('Activo'),
+                  avatar: Icon(
+                    metodo.esBs ? Icons.currency_exchange : Icons.attach_money,
+                    size: 15,
+                  ),
+                  label: Text(metodo.esBs ? 'Bolívares' : 'Dólares'),
                   visualDensity: VisualDensity.compact,
                 ),
               ],

@@ -8,9 +8,11 @@ import '../../data/cuenta_models.dart';
 import '../../data/hosteleria_repository.dart';
 import '../../data/metodo_pago_models.dart';
 import '../forms/huesped_draft.dart';
-import 'acompanante_dialog.dart';
-import 'vehiculo_dialog.dart';
 import '../widgets/huesped_form.dart';
+import '../widgets/pago_multi_form.dart';
+import 'acompanante_dialog.dart';
+import 'tasa_cambio_dialog.dart';
+import 'vehiculo_dialog.dart';
 
 /// Modo de operación del diálogo de estancia.
 enum CheckinModo {
@@ -92,8 +94,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   bool _datosClienteGuardados = false;
   bool _cargandoPago = false;
   List<MetodoPago> _metodosPago = const [MetodoPago.efectivoPorDefecto];
-  String _metodoPago = MetodoPago.efectivo;
-  final TextEditingController _montoCtrl = TextEditingController();
+  List<LineaPago> _lineas = const [];
+  double _tasaCambio = 0;
+  String _tasaActualizadaEn = '';
   double _costoHabitacion = 0;
 
   /// Saldos pendientes de estancias anteriores del titular.
@@ -125,13 +128,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   bool get _ocupaAhora => widget.modo != CheckinModo.reserva;
   bool get _esCheckin => widget.modo != CheckinModo.reserva;
 
-  MetodoPago get _metodoSeleccionado => _metodosPago.firstWhere(
-        (m) => m.codigo == _metodoPago,
-        orElse: () => MetodoPago.efectivoPorDefecto,
-      );
-
-  double get _montoRecibido =>
-      double.tryParse(_montoCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+  double get _totalLineas =>
+      _lineas.fold<double>(0, (sum, linea) => sum + linea.montoUsd);
 
   Iterable<CuentaItem> get _deudasAnteriores =>
       _pendientesAnteriores.where((c) => c.esDeuda && c.saldoPendiente > 0.005);
@@ -144,13 +142,23 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       .where((c) => c.esFavor)
       .fold(0.0, (sum, c) => sum + c.saldoPendiente);
 
-  /// Monto que debe cubrirse con efectivo en el paso 2.
-  double get _totalAPagar {
+  /// Costo de la estancia más las deudas anteriores seleccionadas.
+  double get _montoBase {
     final base = _modalidad == ModalidadEstancia.noche
         ? _costoHabitacion * (_noches < 1 ? 1 : _noches)
         : _costoHabitacion;
-    final total =
-        base + _deudaAnterior - (_usarSaldoFavor ? _favorAnterior : 0);
+    return base + _deudaAnterior;
+  }
+
+  /// Saldo a favor que se aplicará al cobro actual (sin pasarse del total).
+  double get _creditoFavor {
+    if (!_usarSaldoFavor) return 0;
+    return _favorAnterior < _montoBase ? _favorAnterior : _montoBase;
+  }
+
+  /// Monto que debe cubrirse con los cobros del paso 2.
+  double get _totalAPagar {
+    final total = _montoBase - _creditoFavor;
     return total < 0 ? 0 : total;
   }
 
@@ -194,7 +202,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   void dispose() {
     _docCtrl.dispose();
     _docFocus.dispose();
-    _montoCtrl.dispose();
     super.dispose();
   }
 
@@ -437,6 +444,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     try {
       final metodos = await widget.repo.cuentas.metodosPago();
       final costo = await widget.repo.costoPorHabitacion(_habitacion!.id);
+      final tasa = await widget.repo.cuentas.tasaCambio();
+      final tasaFecha = await widget.repo.cuentas.tasaCambioActualizadaEn();
       final anteriores = _titular.huespedId == null
           ? <CuentaItem>[]
           : await widget.repo.cuentas.pendientesPorHuesped(
@@ -449,9 +458,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         if (_metodosPago.isEmpty) {
           _metodosPago = const [MetodoPago.efectivoPorDefecto];
         }
-        if (!_metodosPago.any((m) => m.codigo == _metodoPago)) {
-          _metodoPago = _metodosPago.first.codigo;
-        }
+        _tasaCambio = tasa;
+        _tasaActualizadaEn = tasaFecha;
+        _lineas = const [];
         _costoHabitacion = costo;
         _pendientesAnteriores = anteriores;
         // El saldo a favor se aplica por defecto; se puede desmarcar.
@@ -502,22 +511,41 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       return;
     }
     PagoCheckin? pago;
-    if (_paso == 2) {
-      final monto = _montoRecibido;
-      if (_totalAPagar > 0 && monto <= 0) {
-        setState(() => _error =
-            'Ingrese el monto recibido o vuelva al paso 1 para dejarlo pendiente.');
-        return;
-      }
+    // En el paso 2 solo se registra el cobro si hay líneas o saldo a favor.
+    // Sin ninguno de los dos, "Finalizar" deja la cuenta pendiente.
+    if (_paso == 2 && (_totalLineas > 0.005 || _creditoFavor > 0.005)) {
       pago = PagoCheckin(
-        metodo: _metodoPago,
-        montoRecibido: monto,
+        metodo: _lineas.isNotEmpty ? _lineas.first.metodo : MetodoPago.efectivo,
+        montoRecibido: _totalLineas,
         usarSaldoFavor: _usarSaldoFavor,
         pagarDeudasAnteriores: _deudasAnterioresSeleccionadas.isNotEmpty,
         cuentaIds: _deudasAnterioresSeleccionadas.toList(),
+        lineas: _lineas,
       );
     }
     await _confirmar(pago: pago);
+  }
+
+  /// Abre el diálogo de tasa y la guarda en la configuración local.
+  Future<void> _editarTasa() async {
+    final nueva = await showTasaCambioDialog(
+      context,
+      inicial: _tasaCambio,
+      actualizadaEn: _tasaActualizadaEn,
+    );
+    if (nueva == null || nueva <= 0 || !mounted) return;
+    try {
+      await widget.repo.cuentas.guardarTasaCambio(nueva);
+      final fecha = await widget.repo.cuentas.tasaCambioActualizadaEn();
+      if (!mounted) return;
+      setState(() {
+        _tasaCambio = nueva;
+        _tasaActualizadaEn = fecha;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'No se pudo guardar la tasa: $e');
+    }
   }
 
   Future<void> _confirmar({PagoCheckin? pago}) async {
@@ -756,11 +784,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     );
   }
 
-  /// Paso 2: método de pago, requisitos y resultado del cobro.
+  /// Paso 2: cobro con uno o varios métodos y resumen del resultado.
   Widget _pasoPago() {
     final scheme = Theme.of(context).colorScheme;
-    final metodo = _metodoSeleccionado;
-    final monto = _montoRecibido;
 
     return SingleChildScrollView(
       child: Column(
@@ -789,7 +815,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                       ),
                     ],
                   ),
-                  if (_totalAPagar != _costoEstanciaActual) ...[
+                  if (_montoBase != _costoEstanciaActual) ...[
                     const SizedBox(height: 6),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -813,48 +839,15 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           const SizedBox(height: 12),
           _historialAnterior(),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _metodoPago,
-            decoration: const InputDecoration(
-              labelText: 'Método de pago',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              for (final m in _metodosPago)
-                DropdownMenuItem(value: m.codigo, child: Text(m.nombre)),
-            ],
-            onChanged: (v) =>
-                setState(() => _metodoPago = v ?? MetodoPago.efectivo),
+          PagoMultiForm(
+            metodos: _metodosPago,
+            total: _montoBase,
+            credito: _creditoFavor,
+            tasa: _tasaCambio,
+            tasaActualizadaEn: _tasaActualizadaEn,
+            onLineasChanged: (lineas) => setState(() => _lineas = lineas),
+            onEditarTasa: _editarTasa,
           ),
-          if (metodo.requiereMontoRecibido) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _montoCtrl,
-              autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Monto recibido',
-                hintText: 'Ej: 25.00',
-                border: OutlineInputBorder(),
-                helperText: 'Cantidad entregada por el cliente',
-              ),
-              onChanged: (_) => setState(() {}),
-              onEditingComplete: () => setState(() {}),
-            ),
-          ],
-          for (final requisito in metodo.requisitos)
-            if (requisito != MetodoPagoRequisito.montoRecibido)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Requisito pendiente de implementar: '
-                  '${MetodoPagoRequisito.etiqueta(requisito)}',
-                  style: TextStyle(fontSize: 11, color: scheme.error),
-                ),
-              ),
-          const SizedBox(height: 14),
-          _resultadoPago(monto),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 10),
             SelectableText(_error,
@@ -951,67 +944,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  /// Explica al recepcionista qué pasará con la diferencia al finalizar.
-  Widget _resultadoPago(double monto) {
-    final scheme = Theme.of(context).colorScheme;
-    final total = _totalAPagar;
-    final diff = monto - total;
-    late final IconData icono;
-    late final Color color;
-    late final String texto;
-    if (total <= 0) {
-      (icono, color, texto) = (
-        Icons.check_circle_outline,
-        appColor(context, 'success'),
-        'El saldo a favor cubre la estancia. No se necesita efectivo.',
-      );
-    } else if (monto <= 0) {
-      (icono, color, texto) = (
-        Icons.info_outline,
-        scheme.onSurfaceVariant,
-        'Ingrese el monto recibido para calcular el resultado.',
-      );
-    } else if (diff.abs() < 0.005) {
-      (icono, color, texto) = (
-        Icons.check_circle_outline,
-        appColor(context, 'success'),
-        'Pago exacto. La habitación queda pagada.',
-      );
-    } else if (diff < 0) {
-      (icono, color, texto) = (
-        Icons.warning_amber_outlined,
-        appColor(context, 'warning'),
-        'Faltan ${formatoMoneda(-diff)}. La diferencia quedará como deuda '
-            'del cliente.',
-      );
-    } else {
-      (icono, color, texto) = (
-        Icons.account_balance_wallet_outlined,
-        appColor(context, 'info'),
-        'Sobra ${formatoMoneda(diff)}. El sobrante quedará como saldo a favor.',
-      );
-    }
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icono, size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(texto, style: TextStyle(color: color, fontSize: 12.5)),
-          ),
-        ],
       ),
     );
   }

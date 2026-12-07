@@ -123,6 +123,70 @@ void main() {
     expect(resumen.cuentas.single.referencia, pagos.single.referencia);
   });
 
+  test('pago con varios métodos cubre la deuda y registra una línea por método',
+      () async {
+    final ctx = await preparar('hostel_cuentas_multi_');
+    final huesped = await titular(ctx.repo, 'V-22223333');
+    final ahora = DateTime.now();
+    await ctx.repo.crearEstancia(
+      habitacionId: ctx.habId,
+      fechaIngreso: ahora,
+      fechaSalida: ahora.add(const Duration(days: 1)),
+      titular: huesped,
+      capacidadMax: 2,
+      ocupar: true,
+      pago: const PagoCheckin(
+        metodo: MetodoPago.efectivo,
+        montoRecibido: 25,
+        lineas: [
+          LineaPago(
+            metodo: MetodoPago.efectivo,
+            montoUsd: 10,
+            montoOriginal: 10,
+            moneda: PagoMoneda.usd,
+          ),
+          LineaPago(
+            metodo: MetodoPago.pagoMovilBs,
+            montoUsd: 15,
+            montoOriginal: 547.50,
+            moneda: PagoMoneda.bs,
+            tasa: 36.50,
+            datos: {
+              MetodoPagoRequisito.referencia: '123456',
+              MetodoPagoRequisito.telefono: '04141234567',
+              MetodoPagoRequisito.banco: 'Banesco',
+            },
+          ),
+        ],
+      ),
+    );
+
+    final resumen = await ctx.repo.cuentas.resumen(huesped.id);
+    expect(resumen.deuda, 0);
+    expect(resumen.favor, 0);
+    expect(resumen.saldo, 0);
+
+    final pagos = await ctx.repo.cuentas.historialPagos(huesped.id);
+    expect(pagos, hasLength(2));
+    final efectivo = pagos.firstWhere((p) => p.metodo == MetodoPago.efectivo);
+    final pagoMovil =
+        pagos.firstWhere((p) => p.metodo == MetodoPago.pagoMovilBs);
+    expect(efectivo.montoEfectivo, 10);
+    expect(pagoMovil.montoEfectivo, 15);
+    expect(pagoMovil.notas, contains('Bs 547.50'));
+    expect(pagoMovil.notas, contains('Tasa 36.50'));
+    expect(pagoMovil.notas, contains('Número de referencia: 123456'));
+    final aplicado = pagos.fold<double>(
+      0,
+      (sum, p) =>
+          sum +
+          p.aplicaciones
+              .where((a) => a.esDeuda)
+              .fold<double>(0, (s, a) => s + a.monto),
+    );
+    expect(aplicado, closeTo(25, 0.005));
+  });
+
   test('pago menor deja la diferencia como deuda', () async {
     final ctx = await preparar('hostel_cuentas_parcial_');
     final huesped = await titular(ctx.repo, 'V-33333333');

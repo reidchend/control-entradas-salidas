@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formato_moneda.dart';
 import '../../data/cuenta_models.dart';
+import '../../data/metodo_pago_models.dart';
 
 /// Operación de pago contada como un asiento completo del libro:
 /// cuánto se debía, cuánto entró, qué cubrió y cómo quedó la cuenta.
@@ -46,7 +47,7 @@ class _PagoItemCardState extends State<PagoItemCard> {
         (pago.referencia ?? '').toUpperCase().startsWith('DEVOLUCION');
     final titulo = esDevolucion
         ? 'Devolución de saldo a favor'
-        : (pago.referencia ?? 'Pago ${pago.metodo}');
+        : 'Pago #${pago.id} · ${MetodoPago.nombreDe(pago.metodo)}';
     final deudas = pago.aplicaciones.where((x) => x.esDeuda).toList();
     final favores = pago.aplicaciones.where((x) => x.esFavor).toList();
 
@@ -110,7 +111,8 @@ class _PagoItemCardState extends State<PagoItemCard> {
                           style: const TextStyle(
                               fontSize: 12.5, fontWeight: FontWeight.w700)),
                       Text(
-                        '${pago.metodo}${fecha.isEmpty ? '' : ' · $fecha'}',
+                        '${MetodoPago.nombreDe(pago.metodo)}'
+                        '${fecha.isEmpty ? '' : ' · $fecha'}',
                         style: TextStyle(
                             fontSize: 10.5, color: scheme.onSurfaceVariant),
                       ),
@@ -153,6 +155,26 @@ class _PagoItemCardState extends State<PagoItemCard> {
                 '${formatoMoneda(pago.montoFavor)} de saldo a favor.',
                 style:
                     TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+              ),
+            ],
+            if ((pago.notas ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.notes_outlined,
+                      size: 13, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      pago.notas!.trim(),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             if (esDevolucion) ...[

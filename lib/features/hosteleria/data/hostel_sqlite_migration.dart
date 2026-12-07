@@ -75,6 +75,14 @@ const List<String> _tablasNuevas = [
       creado_en TEXT
   );
   ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_settings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      key TEXT NOT NULL UNIQUE,
+      value TEXT NOT NULL DEFAULT '',
+      actualizado_en TEXT
+  );
+  ''',
 ];
 
 const List<({String tabla, String columna, String ddl})> _migracionesColumnas =

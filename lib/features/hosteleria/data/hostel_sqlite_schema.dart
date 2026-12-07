@@ -171,6 +171,17 @@ final List<String> hosteleriaSqliteSchema = [
   );
   ''',
   // -------------------------------------------------------------------
+  // Ajustes locales (tasa de cambio USD -> Bs, etc.)
+  // -------------------------------------------------------------------
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_settings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      key TEXT NOT NULL UNIQUE,
+      value TEXT NOT NULL DEFAULT '',
+      actualizado_en TEXT
+  );
+  ''',
+  // -------------------------------------------------------------------
   // Índices útiles
   // -------------------------------------------------------------------
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_cuentas_huesped ON hosteleria_cuentas(huesped_id);',

@@ -69,8 +69,7 @@ void main() {
     expect(quintuple.maxPersonas, 5);
   });
 
-  test('la BD local siembra Efectivo con su requisito de monto recibido',
-      () async {
+  test('la BD local siembra el catálogo completo de métodos de pago', () async {
     SqliteDbBackend.initFFI();
     final dir = await Directory.systemTemp.createTemp('hostel_metodos_');
     final backend = SqliteDbBackend('${dir.path}/lycoris_metodos.db');
@@ -82,8 +81,41 @@ void main() {
 
     await ensureMetodosPago(backend);
     final metodos = await HosteleriaRepository(backend).cuentas.metodosPago();
-    expect(metodos, hasLength(1));
-    expect(metodos.single.codigo, MetodoPago.efectivo);
-    expect(metodos.single.requiereMontoRecibido, isTrue);
+    expect(metodos, hasLength(MetodoPago.catalogo.length));
+    expect(
+      metodos.map((m) => m.codigo),
+      containsAll(MetodoPago.catalogo.map((m) => m.codigo)),
+    );
+    final efectivo =
+        metodos.singleWhere((m) => m.codigo == MetodoPago.efectivo);
+    expect(efectivo.requiereMontoRecibido, isTrue);
+    final zelle = metodos.singleWhere((m) => m.codigo == MetodoPago.zelle);
+    expect(zelle.esBs, isFalse);
+    final pagoMovil =
+        metodos.singleWhere((m) => m.codigo == MetodoPago.pagoMovilBs);
+    expect(pagoMovil.esBs, isTrue);
+    expect(pagoMovil.requisitos, contains(MetodoPagoRequisito.telefono));
+
+    // Es idempotente: una segunda siembra no duplica filas.
+    expect(await ensureMetodosPago(backend), 0);
+    expect(await backend.executeSql('SELECT id FROM hosteleria_metodos_pago'),
+        hasLength(MetodoPago.catalogo.length));
+  });
+
+  test('la tasa de cambio local se guarda y se lee', () async {
+    SqliteDbBackend.initFFI();
+    final dir = await Directory.systemTemp.createTemp('hostel_tasa_');
+    final backend = SqliteDbBackend('${dir.path}/lycoris_tasa.db');
+    await backend.open();
+    addTearDown(() async {
+      await backend.db.close();
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+
+    final repo = HosteleriaRepository(backend).cuentas;
+    expect(await repo.tasaCambio(), 0);
+    await repo.guardarTasaCambio(36.5432);
+    expect(await repo.tasaCambio(), closeTo(36.5432, 0.00001));
+    expect(await repo.tasaCambioActualizadaEn(), isNotEmpty);
   });
 }

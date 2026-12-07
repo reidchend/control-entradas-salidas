@@ -186,6 +186,7 @@ class PagoItem {
     required this.creadoEn,
     required this.aplicaciones,
     required this.generados,
+    this.notas,
   });
 
   final int id;
@@ -204,6 +205,9 @@ class PagoItem {
   final String? referencia;
   final DateTime? creadoEn;
   final List<AplicacionPago> aplicaciones;
+
+  /// Detalle legible del cobro (moneda original, referencia, banco, etc.).
+  final String? notas;
 
   /// Saldos a favor creados como resultado de este mismo pago.
   final List<AplicacionPago> generados;
@@ -237,6 +241,7 @@ class PagoItem {
         creadoEn: CuentaItem.fechaDesde(m['creado_en']),
         aplicaciones: aplicaciones,
         generados: generados,
+        notas: m['notas'] as String?,
       );
 }
 
