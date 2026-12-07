@@ -615,6 +615,26 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         _ => 'Registrar check-in',
       };
 
+  /// Encierra una de las tres columnas para separarlas visualmente.
+  Widget _panelSeccion({required List<Widget> children}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.75),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final usarBuscador = _usarBuscadorDocumento;
@@ -646,83 +666,83 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                         ],
                         if (mostrarFormulario) ...[
                           const SizedBox(height: 16),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const _Seccion(titulo: 'Estadía'),
-                                    const SizedBox(height: 8),
-                                    _habitacionSelector(),
-                                    const SizedBox(height: 12),
-                                    _modalidadSelector(),
-                                    const SizedBox(height: 12),
-                                    if (_modalidad ==
-                                        ModalidadEstancia.noche) ...[
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Entrada',
-                                                  _ingreso,
-                                                  () => _fecha(true))),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Salida',
-                                                  _salida,
-                                                  () => _fecha(false))),
-                                        ],
-                                      ),
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _panelSeccion(
+                                    children: [
+                                      const _Seccion(titulo: 'Estadía'),
+                                      const SizedBox(height: 8),
+                                      _habitacionSelector(),
                                       const SizedBox(height: 12),
-                                      _selectorNoches(),
-                                    ] else
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Entrada',
-                                                  _ingreso,
-                                                  () => _fecha(true))),
-                                          const SizedBox(width: 8),
-                                          Expanded(child: _bloqueSelector()),
-                                        ],
+                                      _modalidadSelector(),
+                                      const SizedBox(height: 12),
+                                      if (_modalidad ==
+                                          ModalidadEstancia.noche) ...[
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                                child: _fechaBoton(
+                                                    'Entrada',
+                                                    _ingreso,
+                                                    () => _fecha(true))),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                                child: _fechaBoton(
+                                                    'Salida',
+                                                    _salida,
+                                                    () => _fecha(false))),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        _selectorNoches(),
+                                      ] else
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                                child: _fechaBoton(
+                                                    'Entrada',
+                                                    _ingreso,
+                                                    () => _fecha(true))),
+                                            const SizedBox(width: 8),
+                                            Expanded(child: _bloqueSelector()),
+                                          ],
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _panelSeccion(
+                                    children: [
+                                      const _Seccion(
+                                          titulo: 'Datos del titular'),
+                                      const SizedBox(height: 8),
+                                      HuespedForm(
+                                        key: ValueKey(_formVersion),
+                                        draft: _titular,
+                                        mostrarDocumento: !usarBuscador,
+                                        autofocus:
+                                            usarBuscador && !_clienteExistente,
+                                        onChanged: () => setState(() {}),
                                       ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const _Seccion(titulo: 'Datos del titular'),
-                                    const SizedBox(height: 8),
-                                    HuespedForm(
-                                      key: ValueKey(_formVersion),
-                                      draft: _titular,
-                                      mostrarDocumento: !usarBuscador,
-                                      autofocus:
-                                          usarBuscador && !_clienteExistente,
-                                      onChanged: () => setState(() {}),
-                                    ),
-                                  ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _panelSeccion(
+                                    children: [
+                                      _seccionAcompanantes(),
+                                      const SizedBox(height: 16),
+                                      _seccionVehiculos(),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _seccionAcompanantes(),
-                                    const SizedBox(height: 16),
-                                    _seccionVehiculos(),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                           if (_error.isNotEmpty && !_errorCliente) ...[
                             const SizedBox(height: 12),
@@ -1315,8 +1335,10 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       children: [
         Row(
           children: [
-            _Seccion(titulo: 'Acompañantes ($_personas/$_capacidad)'),
-            const Spacer(),
+            Expanded(
+              child: _Seccion(titulo: 'Acompañantes ($_personas/$_capacidad)'),
+            ),
+            const SizedBox(width: 4),
             TextButton.icon(
               onPressed:
                   _guardando || !_puedeAgregar ? null : _agregarAcompanante,
@@ -1364,8 +1386,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
       children: [
         Row(
           children: [
-            const _Seccion(titulo: 'Vehículos'),
-            const Spacer(),
+            const Expanded(child: _Seccion(titulo: 'Vehículos')),
+            const SizedBox(width: 4),
             TextButton.icon(
               onPressed: _guardando ? null : _agregarVehiculo,
               icon: const Icon(Icons.directions_car, size: 18),
@@ -1414,6 +1436,8 @@ class _Seccion extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       titulo,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: Theme.of(context)
           .textTheme
           .titleSmall
