@@ -29,18 +29,34 @@ class HabitacionTile extends StatelessWidget {
   /// Monto pendiente de cobro, si la estancia tiene una deuda abierta.
   final double? deudaPendiente;
 
+  /// Nombre que se muestra en la tarjeta: el huésped de la estancia (o de la
+  /// reserva) para saber quién está sin abrir el modal; si no hay nombre, el
+  /// número de personas/capacidad de siempre.
   String _personasLabel() {
-    final ocupada =
-        reserva != null && reserva!.estado == HostelReservaEstado.ocupada;
-    if (ocupada) {
-      final alojadas = reserva!.personasAlojadas;
-      if (alojadas != null && alojadas > 0) {
-        return '$alojadas ${alojadas == 1 ? 'hospedado' : 'hospedados'}';
+    final r = reserva;
+    if (r != null) {
+      final nombre = r.huespedNombre?.trim() ?? '';
+      if (nombre.isNotEmpty) return nombre;
+      if (r.estado == HostelReservaEstado.ocupada) {
+        final alojadas = r.personasAlojadas;
+        if (alojadas != null && alojadas > 0) {
+          return '$alojadas ${alojadas == 1 ? 'hospedado' : 'hospedados'}';
+        }
+        return 'Ocupada';
       }
-      return 'Ocupada';
     }
     final cap = habitacion.maxPersonas;
     return '$cap ${cap == 1 ? 'persona' : 'personas'}';
+  }
+
+  String? _ocupantesTooltip() {
+    final r = reserva;
+    if (r == null) return null;
+    final alojadas = r.personasAlojadas;
+    if (alojadas != null && alojadas > 0) {
+      return '$alojadas ${alojadas == 1 ? 'hospedado' : 'hospedados'}';
+    }
+    return null;
   }
 
   bool get _saleHoy {
@@ -216,26 +232,31 @@ class HabitacionTile extends StatelessWidget {
                     ),
                   ],
                   const Spacer(),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.people_outline,
-                        size: 13,
-                        color: tintaSuave,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          _personasLabel(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: tintaSuave,
+                  Tooltip(
+                    message: _ocupantesTooltip() ?? '',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.people_outline,
+                          size: 13,
+                          color: tintaSuave,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _personasLabel(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight:
+                                  reserva != null ? FontWeight.w600 : null,
+                              color: tinta,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

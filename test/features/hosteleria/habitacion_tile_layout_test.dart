@@ -54,6 +54,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Deuda'), findsOneWidget);
     expect(find.text('Sale hoy'), findsOneWidget);
+    expect(find.text('Ana Pérez'), findsOneWidget);
 
     // Desmontar para cancelar el ticker periódico del grid.
     await tester.pumpWidget(const SizedBox());
