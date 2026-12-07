@@ -96,6 +96,16 @@ void main() {
     expect(find.text('Datos del titular'), findsOneWidget);
     expect(find.textContaining('Acompañantes'), findsOneWidget);
     expect(find.text('Vehículos'), findsOneWidget);
+
+    // Orden visual: titular a la izquierda, acompañantes/vehículos al centro
+    // y estadía a la derecha.
+    final xTitular = tester.getTopLeft(find.text('Datos del titular')).dx;
+    final xAcompanantes =
+        tester.getTopLeft(find.textContaining('Acompañantes')).dx;
+    final xEstadia = tester.getTopLeft(find.text('Estadía')).dx;
+    expect(xTitular, lessThan(xAcompanantes));
+    expect(xAcompanantes, lessThan(xEstadia));
+
     expect(tester.takeException(), isNull);
   });
 }

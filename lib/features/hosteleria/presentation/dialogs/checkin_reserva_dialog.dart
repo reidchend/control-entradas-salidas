@@ -673,6 +673,34 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                                 Expanded(
                                   child: _panelSeccion(
                                     children: [
+                                      const _Seccion(
+                                          titulo: 'Datos del titular'),
+                                      const SizedBox(height: 8),
+                                      HuespedForm(
+                                        key: ValueKey(_formVersion),
+                                        draft: _titular,
+                                        mostrarDocumento: !usarBuscador,
+                                        autofocus:
+                                            usarBuscador && !_clienteExistente,
+                                        onChanged: () => setState(() {}),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _panelSeccion(
+                                    children: [
+                                      _seccionAcompanantes(),
+                                      const SizedBox(height: 16),
+                                      _seccionVehiculos(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _panelSeccion(
+                                    children: [
                                       const _Seccion(titulo: 'Estadía'),
                                       const SizedBox(height: 8),
                                       _habitacionSelector(),
@@ -710,34 +738,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                                             Expanded(child: _bloqueSelector()),
                                           ],
                                         ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _panelSeccion(
-                                    children: [
-                                      const _Seccion(
-                                          titulo: 'Datos del titular'),
-                                      const SizedBox(height: 8),
-                                      HuespedForm(
-                                        key: ValueKey(_formVersion),
-                                        draft: _titular,
-                                        mostrarDocumento: !usarBuscador,
-                                        autofocus:
-                                            usarBuscador && !_clienteExistente,
-                                        onChanged: () => setState(() {}),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _panelSeccion(
-                                    children: [
-                                      _seccionAcompanantes(),
-                                      const SizedBox(height: 16),
-                                      _seccionVehiculos(),
                                     ],
                                   ),
                                 ),
