@@ -1055,7 +1055,8 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
+              SizedBox(
+                width: 230,
                 child: TextField(
                   controller: _docCtrl,
                   focusNode: _docFocus,
@@ -1068,8 +1069,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                     hintText: 'Ej: V-12345678',
                     border: const OutlineInputBorder(),
                     helperText: _clienteListo
-                        ? 'Edite el documento y busque para cambiar de cliente'
-                        : 'Escriba el documento y presione Enter',
+                        ? 'Enter para buscar otro cliente'
+                        : 'Enter para buscar',
+                    helperMaxLines: 1,
                     suffixIcon: _buscandoDocumento
                         ? const Padding(
                             padding: EdgeInsets.all(12),
@@ -1093,28 +1095,33 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                   onSubmitted: (_) => _buscarHuespedPorDocumento(),
                 ),
               ),
+              if (_clienteExistente) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _bannerCliente(
+                    color: appColor(context, 'success'),
+                    icon: Icons.verified_user_outlined,
+                    texto: 'Cliente registrado: ${_titular.etiqueta}. '
+                        'Revise o actualice sus datos.',
+                    accion: TextButton(
+                      onPressed: _guardando ? null : _limpiarCliente,
+                      child: const Text('Cambiar'),
+                    ),
+                  ),
+                ),
+              ] else if (_clienteListo) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _bannerCliente(
+                    color: appColor(context, 'info'),
+                    icon: Icons.person_add_alt_1_outlined,
+                    texto:
+                        'Cliente nuevo: complete los datos para registrarlo.',
+                  ),
+                ),
+              ],
             ],
           ),
-          if (_clienteExistente) ...[
-            const SizedBox(height: 10),
-            _bannerCliente(
-              color: appColor(context, 'success'),
-              icon: Icons.verified_user_outlined,
-              texto: 'Cliente registrado: ${_titular.etiqueta}. '
-                  'Revise o actualice sus datos.',
-              accion: TextButton(
-                onPressed: _guardando ? null : _limpiarCliente,
-                child: const Text('Cambiar'),
-              ),
-            ),
-          ] else if (_clienteListo) ...[
-            const SizedBox(height: 10),
-            _bannerCliente(
-              color: appColor(context, 'info'),
-              icon: Icons.person_add_alt_1_outlined,
-              texto: 'Cliente nuevo: complete los datos para registrarlo.',
-            ),
-          ],
           if (_error.isNotEmpty && _errorCliente) ...[
             const SizedBox(height: 10),
             SelectableText(
