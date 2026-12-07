@@ -87,6 +87,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
 
   /// 1 = datos de los clientes; 2 = pago de la habitación (solo check-in).
   int _paso = 1;
+  // En check-in: primero se guardan los datos del cliente y luego se habilitan
+  // "Siguiente" (cobrar) y "Finalizar" (dejar pendiente).
+  bool _datosClienteGuardados = false;
   bool _cargandoPago = false;
   List<MetodoPago> _metodosPago = const [MetodoPago.efectivoPorDefecto];
   String _metodoPago = MetodoPago.efectivo;
@@ -425,6 +428,10 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
 
   /// Pasa al paso 2 cargando los métodos de pago y el costo vigente.
   Future<void> _siguiente() async {
+    if (!_datosClienteGuardados) {
+      setState(() => _error = 'Primero guarde los datos del cliente.');
+      return;
+    }
     if (!_validarDatos()) return;
     setState(() => _cargandoPago = true);
     try {
@@ -462,9 +469,38 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     }
   }
 
+  /// Guarda los datos del cliente (paso 1) y habilita Siguiente/Finalizar.
+  Future<void> _guardarDatosCliente() async {
+    if (!_validarDatos()) return;
+    setState(() => _guardando = true);
+    try {
+      final titular = await _guardar(_titular);
+      if (!mounted) return;
+      setState(() {
+        _titular.huespedId = titular.id;
+        _datosClienteGuardados = true;
+        _guardando = false;
+        _error = '';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Datos del cliente guardados.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = 'No se pudieron guardar los datos: $e';
+      });
+    }
+  }
+
   /// Finaliza el check-in. En el paso 1 no hay pago y queda pendiente por
   /// cancelar; en el paso 2 se envía el cobro para calcular deuda/saldo.
   Future<void> _finalizar() async {
+    if (!_datosClienteGuardados) {
+      setState(() => _error = 'Primero guarde los datos del cliente.');
+      return;
+    }
     PagoCheckin? pago;
     if (_paso == 2) {
       final monto = _montoRecibido;
@@ -676,23 +712,35 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                   ),
       ),
       actions: [
-        TextButton(
-          onPressed: _guardando ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancelar'),
-        ),
-        if (!_esCheckin)
+        // En check-in, paso 1: antes de guardar solo "Cancelar" y "Guardar".
+        // Después de guardar se muestran "Siguiente" (cobrar) y "Finalizar"
+        // (dejar la cuenta pendiente).
+        if (!_esCheckin) ...[
+          TextButton(
+            onPressed: _guardando ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
             onPressed: bloqueado ? null : () => _confirmar(),
             child: Text(_guardando ? 'Guardando…' : _accion),
-          )
-        else if (_paso == 1) ...[
+          ),
+        ] else if (_paso == 1 && !_datosClienteGuardados) ...[
           TextButton(
-            onPressed: bloqueado ? null : _siguiente,
-            child: const Text('Siguiente'),
+            onPressed: _guardando ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
           ),
           FilledButton(
+            onPressed: bloqueado ? null : _guardarDatosCliente,
+            child: Text(_guardando ? 'Guardando…' : 'Guardar'),
+          ),
+        ] else if (_paso == 1) ...[
+          TextButton(
             onPressed: bloqueado ? null : _finalizar,
             child: Text(_guardando ? 'Guardando…' : 'Finalizar'),
+          ),
+          FilledButton(
+            onPressed: bloqueado ? null : _siguiente,
+            child: const Text('Siguiente'),
           ),
         ] else ...[
           TextButton(
