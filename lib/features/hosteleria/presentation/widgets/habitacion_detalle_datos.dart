@@ -18,11 +18,14 @@ class HabitacionDetalleDatos extends StatelessWidget {
     final timerColor = vencida ? scheme.error : scheme.primary;
 
     final datos = <Widget>[
-      _DatoTile(
-        icon: Icons.confirmation_number_outlined,
-        titulo: 'Modalidad',
-        valor: reserva.modalidadLabel,
-      ),
+      // En una estancia ocupada el color de la tarjeta ya distingue noche
+      // (verde) de OP (azul claro); la modalidad solo se muestra en reservas.
+      if (reserva.estado != HostelReservaEstado.ocupada)
+        _DatoTile(
+          icon: Icons.confirmation_number_outlined,
+          titulo: 'Modalidad',
+          valor: reserva.modalidadLabel,
+        ),
       _DatoTile(
         icon: Icons.event_available_outlined,
         titulo: 'Entrada prevista',
