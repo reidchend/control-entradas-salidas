@@ -62,6 +62,16 @@ final List<String> hosteleriaSqliteSchema = [
   );
   ''',
   '''
+  CREATE TABLE IF NOT EXISTS hosteleria_grupos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nombre TEXT NOT NULL,
+      notas TEXT,
+      activo INTEGER DEFAULT 1,
+      creado_en TEXT,
+      updated_at TEXT
+  );
+  ''',
+  '''
   CREATE TABLE IF NOT EXISTS hosteleria_reservas (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       habitacion_id INTEGER NOT NULL,
@@ -74,11 +84,13 @@ final List<String> hosteleriaSqliteSchema = [
       modalidad TEXT DEFAULT 'noche',
       bloque_horas INTEGER,
       hora_limite TEXT,
+      grupo_id INTEGER,
       notas TEXT,
       creado_en TEXT,
       updated_at TEXT,
       FOREIGN KEY (habitacion_id) REFERENCES habitaciones(id),
-      FOREIGN KEY (huesped_id) REFERENCES hosteleria_huespedes(id)
+      FOREIGN KEY (huesped_id) REFERENCES hosteleria_huespedes(id),
+      FOREIGN KEY (grupo_id) REFERENCES hosteleria_grupos(id)
   );
   ''',
   '''
@@ -193,6 +205,7 @@ final List<String> hosteleriaSqliteSchema = [
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_habitacion ON hosteleria_reservas(habitacion_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_estado ON hosteleria_reservas(estado);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_fechas ON hosteleria_reservas(fecha_inicio, fecha_fin);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo ON hosteleria_reservas(grupo_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reserva_personas_reserva ON hosteleria_reserva_personas(reserva_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_vehiculos_reserva ON hosteleria_vehiculos(reserva_id);',
   // -------------------------------------------------------------------

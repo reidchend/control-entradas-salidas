@@ -7,6 +7,7 @@ import '../../../core/auth/usuarios_repository.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
 import 'cuenta_models.dart';
+import 'grupo_models.dart';
 import 'hostel_cuentas_repository.dart';
 import 'hostel_db_notifier.dart';
 import 'hostel_postgres_backend.dart';
@@ -59,6 +60,20 @@ final hostelResumenesCuentasProvider = FutureProvider.autoDispose
   final repo = ref.watch(hostelCuentasRepoProvider);
   if (repo == null) return const <CuentaResumen>[];
   return repo.resumenes(q: q);
+});
+
+/// Grupos de habitaciones con sus estancias y deuda pendiente total.
+final hostelGruposResumenProvider =
+    FutureProvider.autoDispose<List<GrupoResumen>>((ref) async {
+  final repo = ref.watch(hosteleriaRepoProvider);
+  if (repo == null) return const <GrupoResumen>[];
+  try {
+    return await repo.getGruposResumen();
+  } catch (_) {
+    // Si producción todavía no tiene la tabla/columna de grupos, la pestaña
+    // queda vacía en vez de mostrar un error de esquema.
+    return const <GrupoResumen>[];
+  }
 });
 
 /// Indica si el módulo está usando SQLite local (modo pruebas) en vez de

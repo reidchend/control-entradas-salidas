@@ -16,6 +16,7 @@ import 'dialogs/checkin_reserva_dialog.dart';
 import 'dialogs/nueva_reserva_dialog.dart';
 import 'hosteleria_config_screen.dart';
 import 'widgets/cuentas_panel.dart';
+import 'widgets/grupos_panel.dart';
 import 'widgets/habitacion_grid.dart';
 import 'widgets/habitaciones_timeline.dart';
 import 'widgets/hostel_rango_nav.dart';
@@ -285,7 +286,9 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
                       ),
                     ],
                   )
-                : const CuentasPanel(),
+                : _seccion == 1
+                    ? const CuentasPanel()
+                    : const GruposPanel(),
           ),
         ],
       ),

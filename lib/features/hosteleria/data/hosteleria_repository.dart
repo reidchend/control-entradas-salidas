@@ -1,6 +1,7 @@
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
 import 'cuenta_models.dart';
+import 'grupo_models.dart';
 import 'hostel_cuentas_repository.dart';
 import 'hostel_db_backend.dart';
 import 'metodo_pago_models.dart';
@@ -249,6 +250,181 @@ class HosteleriaRepository {
     return HostelReserva.fromMap(rows.first);
   }
 
+  // -------------------------------------------------------------------
+  // Grupos de habitaciones (empresas / eventos)
+  // -------------------------------------------------------------------
+
+  /// Grupos activos, ordenados por nombre.
+  Future<List<HostelGrupo>> getGrupos({bool soloActivos = true}) async {
+    final rows = await _db.executeSql(
+      'SELECT * FROM hosteleria_grupos'
+      '${soloActivos ? ' WHERE activo = 1' : ''} '
+      'ORDER BY nombre',
+    );
+    return rows.map(HostelGrupo.fromMap).toList();
+  }
+
+  Future<HostelGrupo?> getGrupo(int id) async {
+    final row = await _db.fetchById('hosteleria_grupos', id);
+    return row == null ? null : HostelGrupo.fromMap(row);
+  }
+
+  /// Crea un grupo con un nombre visible (normalmente el nombre de la empresa).
+  Future<HostelGrupo> crearGrupo({
+    required String nombre,
+    String? notas,
+  }) async {
+    final limpio = nombre.trim();
+    if (limpio.isEmpty) {
+      throw ArgumentError.value(nombre, 'nombre', 'No puede estar vacío');
+    }
+    final ahora = DateTime.now().toIso8601String();
+    final id = await _db.insert('hosteleria_grupos', {
+      'nombre': limpio,
+      'notas': _limpiar(notas),
+      'activo': 1,
+      'creado_en': ahora,
+      'updated_at': ahora,
+    });
+    return (await getGrupo(id))!;
+  }
+
+  Future<void> actualizarGrupo(
+    int id, {
+    String? nombre,
+    String? notas,
+    bool? activo,
+  }) async {
+    final cambios = <String, dynamic>{
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    if (nombre != null) {
+      final limpio = nombre.trim();
+      if (limpio.isEmpty) {
+        throw ArgumentError.value(nombre, 'nombre', 'No puede estar vacío');
+      }
+      cambios['nombre'] = limpio;
+    }
+    if (notas != null) cambios['notas'] = _limpiar(notas);
+    if (activo != null) cambios['activo'] = activo ? 1 : 0;
+    await _db.updateById('hosteleria_grupos', id, cambios);
+  }
+
+  /// Archiva el grupo sin borrar sus estancias: las deja sin grupo para que
+  /// sigan visibles y cobrables de forma individual.
+  Future<void> archivarGrupo(int id) async {
+    await _db.transaction((tx) async {
+      await tx.executeCommand(
+        'UPDATE hosteleria_reservas SET grupo_id = NULL WHERE grupo_id = \$1',
+        params: [id],
+      );
+      await tx.updateById('hosteleria_grupos', id, {
+        'activo': 0,
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
+  /// Asocia una reserva a un grupo (o la quita con `grupoId` nulo).
+  Future<void> asignarReservaAGrupo({
+    required int reservaId,
+    int? grupoId,
+  }) async {
+    if (grupoId != null) {
+      final grupo = await getGrupo(grupoId);
+      if (grupo == null || !grupo.activo) {
+        throw Exception('El grupo destino no existe o está archivado.');
+      }
+    }
+    await _db.updateById('hosteleria_reservas', reservaId, {
+      'grupo_id': grupoId,
+      'updated_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Estancias activas (reservadas u ocupadas) que pertenecen a un grupo.
+  Future<List<HostelReserva>> getReservasDeGrupo(int grupoId) async {
+    final rows = await _db.executeSql(
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
+      'FROM hosteleria_reservas r '
+      'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
+      'JOIN habitaciones hab ON hab.id = r.habitacion_id '
+      "WHERE r.grupo_id = \$1 AND r.estado IN ('reservada', 'ocupada') "
+      'ORDER BY hab.numero',
+      params: [grupoId],
+    );
+    return rows.map(HostelReserva.fromMap).toList();
+  }
+
+  /// Deuda pendiente por reserva, limitada a los grupos activos.
+  Future<Map<int, double>> _deudaPorReservaDeGrupos() async {
+    final rows = await _db.executeSql(
+      'SELECT r.id AS reserva_id, '
+      'COALESCE(SUM(CASE WHEN c.tipo = \'deuda\' AND c.estado = \'pendiente\' '
+      'THEN COALESCE(c.monto_pendiente, c.monto) ELSE 0 END), 0) AS total '
+      'FROM hosteleria_reservas r '
+      'LEFT JOIN hosteleria_cuentas c ON c.reserva_id = r.id '
+      'WHERE r.grupo_id IS NOT NULL '
+      "AND r.estado IN ('reservada', 'ocupada') "
+      'GROUP BY r.id',
+    );
+    return {
+      for (final r in rows)
+        r['reserva_id'] as int: ((r['total'] as num?)?.toDouble() ?? 0),
+    };
+  }
+
+  /// Grupos con sus habitaciones y el total pendiente.
+  Future<List<GrupoResumen>> getGruposResumen() async {
+    final grupos = await getGrupos();
+    if (grupos.isEmpty) return const [];
+    final reservas = await _db.executeSql(
+      'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      '$_personasAlojadasSubquery '
+      'FROM hosteleria_reservas r '
+      'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
+      'JOIN habitaciones hab ON hab.id = r.habitacion_id '
+      'WHERE r.grupo_id IS NOT NULL '
+      "AND r.estado IN ('reservada', 'ocupada') "
+      'ORDER BY hab.numero',
+    );
+    final deudas = await _deudaPorReservaDeGrupos();
+    final porGrupo = <int, List<GrupoEstancia>>{};
+    for (final fila in reservas) {
+      final reserva = HostelReserva.fromMap(fila);
+      final grupoId = reserva.grupoId;
+      if (grupoId == null) continue;
+      (porGrupo[grupoId] ??= <GrupoEstancia>[]).add(
+        GrupoEstancia(
+          reserva: reserva,
+          deuda: deudas[reserva.id] ?? 0,
+        ),
+      );
+    }
+    return [
+      for (final grupo in grupos)
+        GrupoResumen(
+          grupo: grupo,
+          estancias: porGrupo[grupo.id] ?? const [],
+        ),
+    ];
+  }
+
+  Future<GrupoResumen?> getGrupoResumen(int grupoId) async {
+    final grupo = await getGrupo(grupoId);
+    if (grupo == null) return null;
+    final reservas = await getReservasDeGrupo(grupoId);
+    final deudas = await _deudaPorReservaDeGrupos();
+    return GrupoResumen(
+      grupo: grupo,
+      estancias: [
+        for (final r in reservas)
+          GrupoEstancia(reserva: r, deuda: deudas[r.id] ?? 0),
+      ],
+    );
+  }
+
   /// Crea una estancia con titular + acompañantes + vehículos.
   ///
   /// Si [ocupar] es `true` (check-in directo) la reserva nace en estado
@@ -268,6 +444,7 @@ class HosteleriaRepository {
     int noches = 1,
     String? notas,
     PagoCheckin? pago,
+    int? grupoId,
   }) async {
     _validarCapacidad(1 + acompanantes.length, capacidadMax);
     final ahora = DateTime.now();
@@ -286,6 +463,7 @@ class HosteleriaRepository {
         'hora_limite': (ocupar && esHoras)
             ? ahora.add(Duration(hours: horas)).toIso8601String()
             : null,
+        'grupo_id': grupoId,
         'notas': _limpiar(notas),
       });
       await _insertPersonas(tx, reservaId, titular, acompanantes);
@@ -323,6 +501,7 @@ class HosteleriaRepository {
     int noches = 1,
     String? notas,
     PagoCheckin? pago,
+    int? grupoId,
   }) async {
     _validarCapacidad(1 + acompanantes.length, capacidadMax);
     final reservaActual = await _getReservaById(reservaId);
@@ -342,6 +521,8 @@ class HosteleriaRepository {
         'hora_limite': esHoras
             ? ahora.add(Duration(hours: horas)).toIso8601String()
             : null,
+        // El diálogo precarga el grupo actual, por lo que enviar null lo quita.
+        'grupo_id': grupoId,
         // Solo se escribe si el check-in trajo una observación; si no, se
         // conserva la que ya tenía la reserva (o queda null).
         if (notas != null) 'notas': _limpiar(notas),

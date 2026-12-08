@@ -184,6 +184,7 @@ class HostelReserva {
     this.horaLimite,
     this.huespedNombre,
     this.habitacionNumero,
+    this.grupoId,
     this.notas,
     this.creadoEn,
     this.updatedAt,
@@ -193,6 +194,9 @@ class HostelReserva {
   final int id;
   final int habitacionId;
   final int huespedId;
+
+  /// Grupo al que pertenece la estancia (empresa/grupo de habitaciones).
+  final int? grupoId;
 
   /// Fecha de ingreso (check-in).
   final DateTime fechaIngreso;
@@ -268,6 +272,7 @@ class HostelReserva {
         horaLimite: _parseDate(m['hora_limite']),
         huespedNombre: m['huesped_nombre'] as String?,
         habitacionNumero: m['habitacion_numero'] as String?,
+        grupoId: (m['grupo_id'] as num?)?.toInt(),
         notas: m['notas'] as String?,
         creadoEn: _parseDt(m['creado_en']),
         updatedAt: _parseDt(m['updated_at']),
@@ -284,6 +289,7 @@ class HostelReserva {
         'modalidad': modalidad.toDb(),
         'bloque_horas': bloqueHoras,
         'hora_limite': horaLimite?.toIso8601String(),
+        'grupo_id': grupoId,
         'notas': notas,
       };
 
@@ -300,6 +306,46 @@ class HostelReserva {
   }
 
   static DateTime? _parseDt(dynamic v) => _parseDate(v);
+}
+
+/// Grupo de habitaciones: una empresa o evento que ocupa varias estancias y
+/// puede cobrarlas juntas o por separado.
+class HostelGrupo {
+  const HostelGrupo({
+    required this.id,
+    required this.nombre,
+    this.notas,
+    this.activo = true,
+    this.creadoEn,
+    this.updatedAt,
+  });
+
+  final int id;
+  final String nombre;
+  final String? notas;
+  final bool activo;
+  final DateTime? creadoEn;
+  final DateTime? updatedAt;
+
+  factory HostelGrupo.fromMap(Map<String, dynamic> m) => HostelGrupo(
+        id: m['id'] as int,
+        nombre: (m['nombre'] as String?) ?? 'Grupo',
+        notas: m['notas'] as String?,
+        activo: m['activo'] == null
+            ? true
+            : (m['activo'] is bool
+                ? m['activo'] as bool
+                : (m['activo'] as num) != 0),
+        creadoEn: HostelReserva._parseDate(m['creado_en']),
+        updatedAt: HostelReserva._parseDate(m['updated_at']),
+      );
+
+  Map<String, dynamic> toMap() => {
+        if (id > 0) 'id': id,
+        'nombre': nombre,
+        'notas': notas,
+        'activo': activo,
+      };
 }
 
 /// Una persona (titular o acompañante) vinculada a una estancia.

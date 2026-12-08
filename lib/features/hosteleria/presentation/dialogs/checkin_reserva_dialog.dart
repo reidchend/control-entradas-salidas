@@ -11,6 +11,7 @@ import '../forms/huesped_draft.dart';
 import '../widgets/huesped_form.dart';
 import '../widgets/pago_multi_form.dart';
 import 'acompanante_dialog.dart';
+import 'grupo_form_dialog.dart';
 import 'tasa_cambio_dialog.dart';
 import 'vehiculo_dialog.dart';
 
@@ -83,6 +84,11 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
   ModalidadEstancia _modalidad = ModalidadEstancia.noche;
   int _bloqueHoras = 3;
   int _noches = 1;
+
+  /// Grupo de habitaciones al que se asignará esta estancia (opcional).
+  int? _grupoId;
+  List<HostelGrupo> _grupos = const [];
+  bool _cargandoGrupos = false;
   bool _cargado = false;
   bool _guardando = false;
   String _error = '';
@@ -244,8 +250,29 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         _error = 'No se pudieron cargar los datos: $e';
       }
     }
+    // El grupo se pinta con el diálogo: la carga se hace aparte para no
+    // bloquear el formulario si la tabla aún no existe o la BD tarda.
+    _grupoId = r?.grupoId;
     if (!mounted) return;
     setState(() => _cargado = true);
+    _cargarGrupos();
+  }
+
+  Future<void> _cargarGrupos() async {
+    try {
+      final grupos = await widget.repo.getGrupos();
+      if (!mounted) return;
+      setState(() {
+        _grupos = grupos;
+        if (_grupoId != null && grupos.every((g) => g.id != _grupoId)) {
+          _grupoId = null;
+        }
+      });
+    } catch (_) {
+      // Si la tabla de grupos aún no existe, se omite el selector.
+      if (!mounted) return;
+      setState(() => _grupos = const []);
+    }
   }
 
   /// Busca un huésped por número de documento en la base de datos.
@@ -573,6 +600,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           // estancia para que se vea en el modal de habitación ocupada.
           notas: _titular.notas,
           pago: pago,
+          grupoId: _grupoId,
         );
       } else {
         await widget.repo.crearEstancia(
@@ -589,6 +617,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           noches: _noches,
           notas: _titular.notas,
           pago: pago,
+          grupoId: _grupoId,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -669,78 +698,79 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                                Expanded(
-                                  child: _panelSeccion(
-                                    children: [
-                                      const _Seccion(
-                                          titulo: 'Datos del titular'),
-                                      const SizedBox(height: 8),
-                                      HuespedForm(
-                                        key: ValueKey(_formVersion),
-                                        draft: _titular,
-                                        mostrarDocumento: !usarBuscador,
-                                        autofocus:
-                                            usarBuscador && !_clienteExistente,
-                                        onChanged: () => setState(() {}),
+                              Expanded(
+                                child: _panelSeccion(
+                                  children: [
+                                    const _Seccion(titulo: 'Datos del titular'),
+                                    const SizedBox(height: 8),
+                                    HuespedForm(
+                                      key: ValueKey(_formVersion),
+                                      draft: _titular,
+                                      mostrarDocumento: !usarBuscador,
+                                      autofocus:
+                                          usarBuscador && !_clienteExistente,
+                                      onChanged: () => setState(() {}),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _panelSeccion(
+                                  children: [
+                                    _seccionAcompanantes(),
+                                    const SizedBox(height: 16),
+                                    _seccionVehiculos(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _panelSeccion(
+                                  children: [
+                                    const _Seccion(titulo: 'Estadía'),
+                                    const SizedBox(height: 8),
+                                    _habitacionSelector(),
+                                    const SizedBox(height: 12),
+                                    _grupoSelector(),
+                                    const SizedBox(height: 12),
+                                    _modalidadSelector(),
+                                    const SizedBox(height: 12),
+                                    if (_modalidad ==
+                                        ModalidadEstancia.noche) ...[
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Entrada',
+                                                  _ingreso,
+                                                  () => _fecha(true))),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Salida',
+                                                  _salida,
+                                                  () => _fecha(false))),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _panelSeccion(
-                                    children: [
-                                      _seccionAcompanantes(),
-                                      const SizedBox(height: 16),
-                                      _seccionVehiculos(),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _panelSeccion(
-                                    children: [
-                                      const _Seccion(titulo: 'Estadía'),
-                                      const SizedBox(height: 8),
-                                      _habitacionSelector(),
                                       const SizedBox(height: 12),
-                                      _modalidadSelector(),
-                                      const SizedBox(height: 12),
-                                      if (_modalidad ==
-                                          ModalidadEstancia.noche) ...[
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                                child: _fechaBoton(
-                                                    'Entrada',
-                                                    _ingreso,
-                                                    () => _fecha(true))),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                                child: _fechaBoton(
-                                                    'Salida',
-                                                    _salida,
-                                                    () => _fecha(false))),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 12),
-                                        _selectorNoches(),
-                                      ] else
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                                child: _fechaBoton(
-                                                    'Entrada',
-                                                    _ingreso,
-                                                    () => _fecha(true))),
-                                            const SizedBox(width: 8),
-                                            Expanded(child: _bloqueSelector()),
-                                          ],
-                                        ),
-                                    ],
-                                  ),
+                                      _selectorNoches(),
+                                    ] else
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                              child: _fechaBoton(
+                                                  'Entrada',
+                                                  _ingreso,
+                                                  () => _fecha(true))),
+                                          const SizedBox(width: 8),
+                                          Expanded(child: _bloqueSelector()),
+                                        ],
+                                      ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                            ],
                           ),
                           if (_error.isNotEmpty && !_errorCliente) ...[
                             const SizedBox(height: 12),
@@ -1227,6 +1257,83 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         _habitacion = widget.habitaciones.firstWhere((h) => h.id == id);
       }),
     );
+  }
+
+  /// Selector del grupo de habitaciones (empresa/evento) al que pertenece la
+  /// estancia, con opción de crear uno nuevo sin salir del diálogo.
+  Widget _grupoSelector() {
+    final valor = _grupoId != null && _grupos.any((g) => g.id == _grupoId)
+        ? _grupoId
+        : null;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<int?>(
+            key: ValueKey('grupo-${_grupos.length}-$valor'),
+            initialValue: valor,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Grupo (opcional)',
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            items: [
+              const DropdownMenuItem<int?>(
+                value: null,
+                child: Text('Sin grupo'),
+              ),
+              for (final g in _grupos)
+                DropdownMenuItem<int?>(
+                  value: g.id,
+                  child: Text(g.nombre, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged:
+                _guardando ? null : (id) => setState(() => _grupoId = id),
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Nuevo grupo',
+          onPressed: _guardando || _cargandoGrupos ? null : _nuevoGrupo,
+          icon: _cargandoGrupos
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _nuevoGrupo() async {
+    setState(() => _cargandoGrupos = true);
+    try {
+      final grupo = await showGrupoFormDialog(
+        context,
+        repo: widget.repo,
+      );
+      if (grupo == null || !mounted) {
+        if (mounted) setState(() => _cargandoGrupos = false);
+        return;
+      }
+      final grupos = await widget.repo.getGrupos();
+      if (!mounted) return;
+      setState(() {
+        _grupos = grupos;
+        _grupoId = grupo.id;
+        _cargandoGrupos = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cargandoGrupos = false;
+        _error = 'No se pudo crear el grupo: $e';
+      });
+    }
   }
 
   Widget _fechaBoton(String label, DateTime fecha, VoidCallback onTap) {

@@ -186,7 +186,42 @@ UPDATE public.tipos_habitacion
 
 Después se pueden cambiar desde `Configuración → Tarifas` en Hostelería.
 
-## 5. Verificación rápida
+## 5. Grupos de habitaciones
+
+Permite hospedar a varios empleados de una empresa y cobrar todas las
+habitaciones juntas o cada una por separado.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.hosteleria_grupos (
+    id serial PRIMARY KEY,
+    nombre text NOT NULL,
+    notas text,
+    activo integer NOT NULL DEFAULT 1,
+    creado_en timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+ALTER TABLE public.hosteleria_reservas
+    ADD COLUMN IF NOT EXISTS grupo_id integer
+    REFERENCES public.hosteleria_grupos(id);
+
+CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo
+    ON public.hosteleria_reservas(grupo_id);
+```
+
+Permisos (la tabla la crea `postgres`):
+
+```sql
+ALTER TABLE public.hosteleria_grupos OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_grupos_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_grupos TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_grupos_id_seq TO control_app;
+```
+
+Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql`.
+**No ejecutar sin autorización** con el rol `postgres`.
+
+## 6. Verificación rápida
 
 ```sql
 SELECT id, nombre, capacidad, costo FROM public.tipos_habitacion ORDER BY id;

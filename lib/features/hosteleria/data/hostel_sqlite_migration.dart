@@ -10,6 +10,16 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Tablas agregadas después de la versión 1 del esquema.
 const List<String> _tablasNuevas = [
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_grupos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nombre TEXT NOT NULL,
+      notas TEXT,
+      activo INTEGER DEFAULT 1,
+      creado_en TEXT,
+      updated_at TEXT
+  );
+  ''',
   // primero la operación, luego los asientos que la referencian
   '''
   CREATE TABLE IF NOT EXISTS hosteleria_pagos (
@@ -157,6 +167,11 @@ const List<({String tabla, String columna, String ddl})> _migracionesColumnas =
     columna: 'monto_favor',
     ddl: 'ALTER TABLE hosteleria_pagos ADD COLUMN monto_favor REAL',
   ),
+  (
+    tabla: 'hosteleria_reservas',
+    columna: 'grupo_id',
+    ddl: 'ALTER TABLE hosteleria_reservas ADD COLUMN grupo_id INTEGER',
+  ),
 ];
 
 /// Crea las tablas/columnas nuevas sin tocar los datos existentes.
@@ -169,6 +184,12 @@ Future<void> migrarEsquemaSqlite(Database db) async {
     final existe = info.any((f) => f['name'] == migracion.columna);
     if (!existe) await db.execute(migracion.ddl);
   }
+
+  // Índices que dependen de columnas agregadas por migración.
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo '
+    'ON hosteleria_reservas(grupo_id)',
+  );
 
   // Backfill idempotente: las bases viejas only tienen `monto` (que ya fue
   // reducido por pagos parciales). Lo restauramos como importe original y

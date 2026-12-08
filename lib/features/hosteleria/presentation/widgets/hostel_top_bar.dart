@@ -24,8 +24,8 @@ class HostelTopBar extends ConsumerWidget {
   /// Si no es nulo, muestra el botón de Configuración (solo administradores).
   final VoidCallback? onConfig;
 
-  /// Selector compacto de sección (0 = habitaciones, 1 = cuentas).
-  /// Se integra en la barra para no quitarle altura al grid.
+  /// Selector compacto de sección (0 = habitaciones, 1 = cuentas,
+  /// 2 = grupos). Se integra en la barra para no quitarle altura al grid.
   final int seccion;
   final ValueChanged<int>? onSeccionChanged;
 
@@ -83,7 +83,7 @@ class HostelTopBar extends ConsumerWidget {
           ),
           if (onSeccionChanged != null) ...[
             ToggleButtons(
-              isSelected: [seccion == 0, seccion == 1],
+              isSelected: [seccion == 0, seccion == 1, seccion == 2],
               onPressed: (i) => onSeccionChanged!(i),
               constraints: const BoxConstraints(minWidth: 34, minHeight: 32),
               borderRadius: BorderRadius.circular(8),
@@ -101,6 +101,10 @@ class HostelTopBar extends ConsumerWidget {
                 Tooltip(
                   message: 'Cuentas',
                   child: Icon(Icons.receipt_long_outlined, size: 20),
+                ),
+                Tooltip(
+                  message: 'Grupos',
+                  child: Icon(Icons.groups_2_outlined, size: 20),
                 ),
               ],
             ),
