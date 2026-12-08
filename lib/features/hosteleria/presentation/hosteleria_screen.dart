@@ -302,6 +302,8 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
           _abrirHabitacion(context, ref, hab, reserva: reservaDe[hab.id]),
       onCambiarEstado: (c) => _cambiarEstadoHabitacion(context, ref, c),
       onVerCuentas: (reserva) => _verCuentas(context, ref, reserva),
+      onMoverReserva: (reserva, destino) =>
+          _moverReserva(context, ref, reserva, destino),
       deudaPorReserva: estado.deudaPorReserva,
     );
   }
@@ -390,6 +392,45 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
       ref.invalidate(hostelReservasActivasProvider);
       ref.invalidate(hostelEstadoProvider);
     }
+  }
+
+  /// Mueve una reserva/estancia a la habitación donde se soltó la tarjeta.
+  Future<void> _moverReserva(BuildContext context, WidgetRef ref,
+      HostelReserva reserva, Habitacion destino) async {
+    if (destino.id == reserva.habitacionId) return;
+    final repo = ref.read(hosteleriaRepoProvider);
+    if (repo == null) return;
+    if (!destino.operativaLibre) {
+      _mensaje(
+        context,
+        'La habitación ${destino.numero} está en '
+        '${EstadoHabitacion.label(destino.estado).toLowerCase()}.',
+      );
+      return;
+    }
+    try {
+      await repo.moverReserva(
+        reservaId: reserva.id,
+        nuevaHabitacionId: destino.id,
+      );
+      if (!context.mounted) return;
+      _invalidar(ref);
+      _mensaje(context, 'Reserva movida a la habitación ${destino.numero}.');
+    } catch (e) {
+      if (!context.mounted) return;
+      final texto = e.toString().replaceFirst('Exception: ', '');
+      _mensaje(context, 'No se pudo mover la reserva: $texto', error: true);
+    }
+  }
+
+  void _mensaje(BuildContext context, String texto, {bool error = false}) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+      ),
+    );
   }
 
   /// Cambia el estado operativo de una habitación (libre / aseo / mantenimiento).

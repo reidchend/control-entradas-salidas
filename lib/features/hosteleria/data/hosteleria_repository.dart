@@ -1,4 +1,3 @@
-import '../../../core/data/postgres_service.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
 import 'cuenta_models.dart';
@@ -76,8 +75,9 @@ class HosteleriaRepository {
 
   /// Asigna el costo que se cargará en el check-in de ese tipo.
   Future<void> actualizarCostoTipo(int id, double costo) async {
-    if (costo < 0)
+    if (costo < 0) {
       throw ArgumentError.value(costo, 'costo', 'No puede ser negativo');
+    }
     await _db.updateById('tipos_habitacion', id, {'costo': costo});
   }
 
@@ -391,6 +391,65 @@ class HosteleriaRepository {
 
   Future<void> cancelarReserva(int reservaId) =>
       actualizarEstado(reservaId, HostelReservaEstado.cancelada);
+
+  /// Cambia una reserva/estancia a otra habitación.
+  ///
+  /// Valida que el destino exista, esté activo y que no tenga otra reserva
+  /// activa que se solape con las mismas fechas.
+  Future<void> moverReserva({
+    required int reservaId,
+    required int nuevaHabitacionId,
+  }) async {
+    await _db.transaction((tx) async {
+      final reservas = await tx.executeSql(
+        'SELECT habitacion_id, fecha_inicio, fecha_fin, estado '
+        'FROM hosteleria_reservas WHERE id = \$1 LIMIT 1',
+        params: [reservaId],
+      );
+      if (reservas.isEmpty) {
+        throw Exception('No existe la reserva.');
+      }
+      final reserva = reservas.first;
+      if (reserva['habitacion_id'] == nuevaHabitacionId) return;
+      final estado = reserva['estado'] as String? ?? '';
+      if (estado == 'cancelada' || estado == 'finalizada') {
+        throw Exception('La estancia ya está cerrada.');
+      }
+
+      final habitaciones = await tx.executeSql(
+        'SELECT activo FROM habitaciones WHERE id = \$1 LIMIT 1',
+        params: [nuevaHabitacionId],
+      );
+      if (habitaciones.isEmpty) {
+        throw Exception('La habitación destino no existe.');
+      }
+      if ((habitaciones.first['activo'] as int?) == 0) {
+        throw Exception('La habitación destino está inactiva.');
+      }
+
+      final inicio = reserva['fecha_inicio'] as String?;
+      final fin = reserva['fecha_fin'] as String?;
+      if (inicio != null && fin != null) {
+        final choques = await tx.executeSql(
+          "SELECT id FROM hosteleria_reservas "
+          "WHERE habitacion_id = \$1 AND id <> \$2 "
+          "AND estado IN ('reservada', 'ocupada') "
+          "AND NOT (fecha_fin < \$3 OR fecha_inicio > \$4) "
+          'LIMIT 1',
+          params: [nuevaHabitacionId, reservaId, inicio, fin],
+        );
+        if (choques.isNotEmpty) {
+          throw Exception(
+              'La habitación destino ya está reservada en esas fechas.');
+        }
+      }
+
+      await tx.updateById('hosteleria_reservas', reservaId, {
+        'habitacion_id': nuevaHabitacionId,
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
 
   Future<void> realizarCheckIn(int reservaId, {PagoCheckin? pago}) async {
     final reserva = await _getReservaById(reservaId);
