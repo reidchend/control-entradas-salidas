@@ -202,10 +202,12 @@ class HosteleriaRepository {
     }
     final rows = await _db.executeSql(
       'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      'g.nombre AS grupo_nombre, '
       '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
-      'JOIN habitaciones hab ON hab.id = r.habitacion_id'
+      'JOIN habitaciones hab ON hab.id = r.habitacion_id '
+      'LEFT JOIN hosteleria_grupos g ON g.id = r.grupo_id'
       '$where '
       'ORDER BY r.fecha_inicio DESC',
       params: params,
@@ -221,10 +223,12 @@ class HosteleriaRepository {
   ) async {
     final rows = await _db.executeSql(
       'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
+      'g.nombre AS grupo_nombre, '
       '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
       'JOIN habitaciones hab ON hab.id = r.habitacion_id '
+      'LEFT JOIN hosteleria_grupos g ON g.id = r.grupo_id '
       'WHERE r.estado <> \'cancelada\' '
       'AND r.fecha_inicio <= \$1 AND r.fecha_fin >= \$2 '
       'ORDER BY r.fecha_inicio',

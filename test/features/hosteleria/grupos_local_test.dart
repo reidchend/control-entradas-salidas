@@ -110,6 +110,28 @@ void main() {
         closeTo(50, 0.005));
   });
 
+  test('getReservas popula grupoNombre desde la base de datos', () async {
+    final ctx = await preparar('hostel_grupo_nombre_');
+    final grupo = await ctx.repo.crearGrupo(nombre: 'Empresa ABC');
+    final ahora = DateTime.now();
+    final a = await huesped(ctx.repo, 'Ana', 'V-40404040');
+
+    final r = await ctx.repo.crearEstancia(
+      habitacionId: ctx.habA,
+      fechaIngreso: ahora,
+      fechaSalida: ahora.add(const Duration(days: 1)),
+      titular: a,
+      capacidadMax: 2,
+      ocupar: true,
+      grupoId: grupo.id,
+    );
+
+    final reservas = await ctx.repo.getReservas();
+    final guardada = reservas.firstWhere((rv) => rv.id == r.id);
+    expect(guardada.grupoId, grupo.id);
+    expect(guardada.grupoNombre, 'Empresa ABC');
+  });
+
   test('el primer huésped es líder y se puede reasignar', () async {
     final ctx = await preparar('hostel_grupo_lider_');
     final grupo = await ctx.repo.crearGrupo(nombre: 'Empresa Líder');

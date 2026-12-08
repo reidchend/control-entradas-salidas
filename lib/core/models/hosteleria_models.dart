@@ -185,6 +185,7 @@ class HostelReserva {
     this.huespedNombre,
     this.habitacionNumero,
     this.grupoId,
+    this.grupoNombre,
     this.notas,
     this.creadoEn,
     this.updatedAt,
@@ -197,6 +198,9 @@ class HostelReserva {
 
   /// Grupo al que pertenece la estancia (empresa/grupo de habitaciones).
   final int? grupoId;
+
+  /// Nombre del grupo (desnormalizado, opcional) para mostrarlo en el grid.
+  final String? grupoNombre;
 
   /// Fecha de ingreso (check-in).
   final DateTime fechaIngreso;
@@ -273,6 +277,7 @@ class HostelReserva {
         huespedNombre: m['huesped_nombre'] as String?,
         habitacionNumero: m['habitacion_numero'] as String?,
         grupoId: (m['grupo_id'] as num?)?.toInt(),
+        grupoNombre: m['grupo_nombre'] as String?,
         notas: m['notas'] as String?,
         creadoEn: _parseDt(m['creado_en']),
         updatedAt: _parseDt(m['updated_at']),
