@@ -229,6 +229,16 @@ class HostelReserva {
       estado == HostelReservaEstado.reservada ||
       estado == HostelReservaEstado.ocupada;
 
+  /// `true` si el día de [dia] cae dentro del rango de la estancia (por fecha,
+  /// sin comparar horas). Permite que una reserva para mañana no se marque hoy.
+  bool cubreDia(DateTime dia) {
+    final d = DateTime(dia.year, dia.month, dia.day);
+    final inicio =
+        DateTime(fechaIngreso.year, fechaIngreso.month, fechaIngreso.day);
+    final fin = DateTime(fechaSalida.year, fechaSalida.month, fechaSalida.day);
+    return !d.isBefore(inicio) && !d.isAfter(fin);
+  }
+
   bool get esPorHoras => modalidad == ModalidadEstancia.horas;
 
   /// Minutos que faltan para la hora límite (negativo si ya venció).

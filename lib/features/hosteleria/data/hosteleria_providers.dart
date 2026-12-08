@@ -4,17 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/usuarios_providers.dart';
 import '../../../core/auth/usuarios_repository.dart';
-import '../../../core/data/postgres_providers.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
-import '../../../core/models/usuario.dart';
 import 'cuenta_models.dart';
 import 'hostel_cuentas_repository.dart';
-import 'hostel_db_backend.dart';
 import 'hostel_db_notifier.dart';
 import 'hostel_postgres_backend.dart';
 import 'metodo_pago_models.dart';
-import 'hostel_sqlite_init.dart';
 import 'hosteleria_repository.dart';
 
 /// Verifica un PIN contra un hash SHA-256 almacenado localmente.
@@ -121,10 +117,18 @@ class HostelEstado {
   /// Total de deuda pendiente por reserva (para marcar la tarjeta en amarillo).
   final Map<int, double> deudaPorReserva;
 
-  Map<int, HostelReserva> get reservasPorHabitacion => {
-        for (final r in reservasActivas)
-          if (r.ocupaHabitacion) r.habitacionId: r,
-      };
+  /// Reservas que pintan la tarjeta en la vista actual: las ocupadas siempre
+  /// y las reservadas solo cuando hoy cae dentro de su rango de fechas. Una
+  /// reserva con entrada mañana debe verse normal hasta que llegue el día.
+  Map<int, HostelReserva> get reservasPorHabitacion {
+    final hoy = DateTime.now();
+    return {
+      for (final r in reservasActivas)
+        if (r.ocupaHabitacion &&
+            (r.estado == HostelReservaEstado.ocupada || r.cubreDia(hoy)))
+          r.habitacionId: r,
+    };
+  }
 }
 
 /// Habitaciones POS (compartidas con el POS) + reservas activas.
