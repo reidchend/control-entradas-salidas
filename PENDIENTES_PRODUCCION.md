@@ -197,6 +197,7 @@ CREATE TABLE IF NOT EXISTS public.hosteleria_grupos (
     nombre text NOT NULL,
     notas text,
     activo integer NOT NULL DEFAULT 1,
+    color text NOT NULL DEFAULT '#4CAF50',
     creado_en timestamptz DEFAULT now(),
     updated_at timestamptz DEFAULT now()
 );
@@ -213,6 +214,10 @@ ALTER TABLE public.hosteleria_grupos
     ADD COLUMN IF NOT EXISTS lider_huesped_id integer
     REFERENCES public.hosteleria_huespedes(id);
 
+-- Color de franja visual del grupo (se elige al crear el grupo).
+ALTER TABLE public.hosteleria_grupos
+    ADD COLUMN IF NOT EXISTS color text NOT NULL DEFAULT '#4CAF50';
+
 CREATE INDEX IF NOT EXISTS idx_hosteleria_grupos_lider
     ON public.hosteleria_grupos(lider_huesped_id);
 ```
@@ -226,8 +231,9 @@ GRANT ALL ON TABLE public.hosteleria_grupos TO control_app;
 GRANT ALL ON SEQUENCE public.hosteleria_grupos_id_seq TO control_app;
 ```
 
-Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql` y
-`supabase/migrations/20261208010000_hosteleria_grupos_lider.sql`.
+Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql`,
+`supabase/migrations/20261208010000_hosteleria_grupos_lider.sql` y
+`supabase/migrations/20261208020000_hosteleria_grupos_color.sql`.
 **No ejecutar sin autorización** con el rol `postgres`.
 
 ## 6. Verificación rápida

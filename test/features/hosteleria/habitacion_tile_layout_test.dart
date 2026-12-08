@@ -60,7 +60,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('la tarjeta muestra el chip del grupo cuando la reserva tiene uno',
+  testWidgets(
+      'la tarjeta muestra el chip del grupo cuando la reserva tiene uno',
       (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
@@ -86,6 +87,7 @@ void main() {
       huespedNombre: 'Ana Pérez',
       grupoId: 3,
       grupoNombre: 'Empresa XYZ',
+      grupoColor: '#4CAF50',
       personasAlojadas: 2,
     );
 
@@ -106,7 +108,7 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('Grupo: Empresa XYZ'), findsOneWidget);
+    expect(find.text('Empresa XYZ'), findsOneWidget);
 
     // Desmontar para cancelar el ticker periódico del grid.
     await tester.pumpWidget(const SizedBox());

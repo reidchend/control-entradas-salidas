@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS public.hosteleria_grupos (
     nombre text NOT NULL,
     notas text,
     activo integer NOT NULL DEFAULT 1,
+    color text NOT NULL DEFAULT '#4CAF50',
+    lider_huesped_id integer,
     creado_en timestamptz DEFAULT now(),
     updated_at timestamptz DEFAULT now()
 );

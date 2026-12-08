@@ -186,6 +186,7 @@ class HostelReserva {
     this.habitacionNumero,
     this.grupoId,
     this.grupoNombre,
+    this.grupoColor,
     this.notas,
     this.creadoEn,
     this.updatedAt,
@@ -201,6 +202,9 @@ class HostelReserva {
 
   /// Nombre del grupo (desnormalizado, opcional) para mostrarlo en el grid.
   final String? grupoNombre;
+
+  /// Color del grupo (hex) para la franja visual del grid.
+  final String? grupoColor;
 
   /// Fecha de ingreso (check-in).
   final DateTime fechaIngreso;
@@ -278,6 +282,7 @@ class HostelReserva {
         habitacionNumero: m['habitacion_numero'] as String?,
         grupoId: (m['grupo_id'] as num?)?.toInt(),
         grupoNombre: m['grupo_nombre'] as String?,
+        grupoColor: m['grupo_color'] as String?,
         notas: m['notas'] as String?,
         creadoEn: _parseDt(m['creado_en']),
         updatedAt: _parseDt(m['updated_at']),
@@ -321,6 +326,7 @@ class HostelGrupo {
     required this.nombre,
     this.notas,
     this.activo = true,
+    this.color = '#4CAF50',
     this.liderHuespedId,
     this.creadoEn,
     this.updatedAt,
@@ -331,8 +337,10 @@ class HostelGrupo {
   final String? notas;
   final bool activo;
 
-  /// Titular que responde por el grupo (empresa/evento). Puede quedar nulo
-  /// mientras el grupo no tenga habitaciones asignadas.
+  /// Color del grupo (hex), usado para la franja visual del grid.
+  final String color;
+
+  /// Titular que responde por el grupo (empresa/evento).
   final int? liderHuespedId;
   final DateTime? creadoEn;
   final DateTime? updatedAt;
@@ -349,6 +357,7 @@ class HostelGrupo {
             : (m['activo'] is bool
                 ? m['activo'] as bool
                 : (m['activo'] as num) != 0),
+        color: (m['color'] as String?) ?? '#4CAF50',
         liderHuespedId: (m['lider_huesped_id'] as num?)?.toInt(),
         creadoEn: HostelReserva._parseDate(m['creado_en']),
         updatedAt: HostelReserva._parseDate(m['updated_at']),
@@ -359,6 +368,7 @@ class HostelGrupo {
         'nombre': nombre,
         'notas': notas,
         'activo': activo,
+        'color': color,
         'lider_huesped_id': liderHuespedId,
       };
 }

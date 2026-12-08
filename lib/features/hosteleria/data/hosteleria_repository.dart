@@ -202,7 +202,7 @@ class HosteleriaRepository {
     }
     final rows = await _db.executeSql(
       'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
-      'g.nombre AS grupo_nombre, '
+      'g.nombre AS grupo_nombre, g.color AS grupo_color, '
       '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
@@ -223,7 +223,7 @@ class HosteleriaRepository {
   ) async {
     final rows = await _db.executeSql(
       'SELECT r.*, h.nombre AS huesped_nombre, hab.numero AS habitacion_numero, '
-      'g.nombre AS grupo_nombre, '
+      'g.nombre AS grupo_nombre, g.color AS grupo_color, '
       '$_personasAlojadasSubquery '
       'FROM hosteleria_reservas r '
       'JOIN hosteleria_huespedes h ON h.id = r.huesped_id '
@@ -278,6 +278,7 @@ class HosteleriaRepository {
     required String nombre,
     String? notas,
     int? liderHuespedId,
+    String? color,
   }) async {
     final limpio = nombre.trim();
     if (limpio.isEmpty) {
@@ -289,6 +290,7 @@ class HosteleriaRepository {
       'notas': _limpiar(notas),
       'activo': 1,
       'lider_huesped_id': liderHuespedId,
+      'color': color ?? '#4CAF50',
       'creado_en': ahora,
       'updated_at': ahora,
     });
@@ -300,6 +302,7 @@ class HosteleriaRepository {
     String? nombre,
     String? notas,
     bool? activo,
+    String? color,
   }) async {
     final cambios = <String, dynamic>{
       'updated_at': DateTime.now().toIso8601String(),
@@ -313,6 +316,7 @@ class HosteleriaRepository {
     }
     if (notas != null) cambios['notas'] = _limpiar(notas);
     if (activo != null) cambios['activo'] = activo ? 1 : 0;
+    if (color != null) cambios['color'] = color;
     await _db.updateById('hosteleria_grupos', id, cambios);
   }
 

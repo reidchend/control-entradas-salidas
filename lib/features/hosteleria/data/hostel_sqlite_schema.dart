@@ -67,6 +67,7 @@ final List<String> hosteleriaSqliteSchema = [
       nombre TEXT NOT NULL,
       notas TEXT,
       activo INTEGER DEFAULT 1,
+      color TEXT DEFAULT '#4CAF50',
       lider_huesped_id INTEGER,
       creado_en TEXT,
       updated_at TEXT

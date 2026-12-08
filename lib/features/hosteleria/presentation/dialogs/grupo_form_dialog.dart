@@ -32,8 +32,22 @@ class _GrupoFormDialogState extends State<_GrupoFormDialog> {
       TextEditingController(text: widget.grupo?.nombre ?? '');
   late final TextEditingController _notas =
       TextEditingController(text: widget.grupo?.notas ?? '');
+  late String _colorSeleccionado =
+      widget.grupo?.color ?? _coloresDisponibles.first.key;
   bool _guardando = false;
   String _error = '';
+
+  /// Colores disponibles para la franja visual del grupo en el grid.
+  static const List<MapEntry<String, Color>> _coloresDisponibles = [
+    MapEntry('#4CAF50', Colors.green),
+    MapEntry('#2196F3', Colors.blue),
+    MapEntry('#9C27B0', Colors.purple),
+    MapEntry('#FF9800', Colors.orange),
+    MapEntry('#009688', Colors.teal),
+    MapEntry('#795548', Colors.brown),
+    MapEntry('#607D8B', Colors.blueGrey),
+    MapEntry('#E91E63', Colors.pink),
+  ];
 
   bool get _esEdicion => widget.grupo != null;
 
@@ -61,12 +75,14 @@ class _GrupoFormDialogState extends State<_GrupoFormDialog> {
           widget.grupo!.id,
           nombre: nombre,
           notas: _notas.text,
+          color: _colorSeleccionado,
         );
         grupo = (await widget.repo.getGrupo(widget.grupo!.id))!;
       } else {
         grupo = await widget.repo.crearGrupo(
           nombre: nombre,
           notas: _notas.text,
+          color: _colorSeleccionado,
         );
       }
       if (!mounted) return;
@@ -118,6 +134,37 @@ class _GrupoFormDialogState extends State<_GrupoFormDialog> {
               'Las habitaciones se cobran juntas por defecto, pero también '
               'puede cobrar cada una por separado.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Color del grupo',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in _coloresDisponibles)
+                  GestureDetector(
+                    onTap: () => setState(() => _colorSeleccionado = entry.key),
+                    child: CircleAvatar(
+                      backgroundColor: entry.value,
+                      radius: 14,
+                      child: _colorSeleccionado == entry.key
+                          ? const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 16,
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
             ),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 10),

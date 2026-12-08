@@ -132,6 +132,24 @@ void main() {
     expect(guardada.grupoNombre, 'Empresa ABC');
   });
 
+  test('el grupo guarda y devuelve su color de franja', () async {
+    final ctx = await preparar('hostel_grupo_color_');
+    final grupo = await ctx.repo.crearGrupo(
+      nombre: 'Empresa Azul',
+      color: '#2196F3',
+    );
+    expect(grupo.color, '#2196F3');
+
+    // Al editar se puede cambiar el color.
+    await ctx.repo.actualizarGrupo(grupo.id, color: '#E91E63');
+    final actualizado = await ctx.repo.getGrupo(grupo.id);
+    expect(actualizado!.color, '#E91E63');
+
+    // Color por defecto si no se especifica.
+    final porDefecto = await ctx.repo.crearGrupo(nombre: 'Sin color');
+    expect(porDefecto.color, '#4CAF50');
+  });
+
   test('el primer huésped es líder y se puede reasignar', () async {
     final ctx = await preparar('hostel_grupo_lider_');
     final grupo = await ctx.repo.crearGrupo(nombre: 'Empresa Líder');
@@ -429,6 +447,7 @@ void main() {
     final columnasGrupo =
         await backend.db.rawQuery('PRAGMA table_info(hosteleria_grupos)');
     expect(columnasGrupo.map((c) => c['name']), contains('lider_huesped_id'));
+    expect(columnasGrupo.map((c) => c['name']), contains('color'));
 
     final repo = HosteleriaRepository(backend);
     final grupo = await repo.crearGrupo(nombre: 'Migrado');

@@ -174,6 +174,12 @@ const List<({String tabla, String columna, String ddl})> _migracionesColumnas =
   ),
   (
     tabla: 'hosteleria_grupos',
+    columna: 'color',
+    ddl:
+        "ALTER TABLE hosteleria_grupos ADD COLUMN color TEXT DEFAULT '#4CAF50'",
+  ),
+  (
+    tabla: 'hosteleria_grupos',
     columna: 'lider_huesped_id',
     ddl: 'ALTER TABLE hosteleria_grupos ADD COLUMN lider_huesped_id INTEGER',
   ),
