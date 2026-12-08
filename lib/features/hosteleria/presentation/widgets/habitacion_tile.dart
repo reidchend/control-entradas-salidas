@@ -98,7 +98,7 @@ class HabitacionTile extends StatelessWidget {
         ? colorDeuda.withValues(alpha: 0.90)
         : color.withValues(alpha: 0.60);
 
-    // Franja inferior del color del grupo con el nombre del grupo.
+    // Color del grupo para la franja inferior y el chip al lado del cliente.
     final nombreGrupo = reserva?.grupoNombre;
     final colorHex = reserva?.grupoColor;
     final colorGrupo = colorHex != null && colorHex.isNotEmpty
@@ -177,32 +177,6 @@ class HabitacionTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (nombreGrupo != null && nombreGrupo.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Tooltip(
-                          message: 'Grupo: $nombreGrupo',
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: colorGrupo.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                  color: colorGrupo.withValues(alpha: 0.5)),
-                            ),
-                            child: Text(
-                              'Grupo: $nombreGrupo',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: colorGrupo,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                       if (restantes != null) ...[
                         const SizedBox(height: 6),
                         Text(
@@ -278,23 +252,27 @@ class HabitacionTile extends StatelessWidget {
                               color: tintaSuave,
                             ),
                             const SizedBox(width: 4),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 70),
-                              child: Text(
-                                _personasLabel(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight:
-                                      reserva != null ? FontWeight.w600 : null,
-                                  color: tinta,
+                            Expanded(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 100),
+                                child: Text(
+                                  _personasLabel(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: reserva != null
+                                        ? FontWeight.w600
+                                        : null,
+                                    color: tinta,
+                                  ),
                                 ),
                               ),
                             ),
                             if (nombreGrupo != null && nombreGrupo.isNotEmpty)
                               ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 40),
+                                constraints: const BoxConstraints(maxWidth: 60),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 6, vertical: 2),
@@ -320,6 +298,19 @@ class HabitacionTile extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (nombreGrupo != null && nombreGrupo.isNotEmpty)
+                        Container(
+                          height: 28,
+                          color: colorGrupo,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: const Center(
+                            child: Icon(
+                              Icons.groups,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -356,24 +347,6 @@ class HabitacionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (nombreGrupo != null && nombreGrupo.isNotEmpty)
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    height: 28,
-                    color: colorGrupo,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: const Center(
-                      child: Icon(
-                        Icons.groups,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
