@@ -214,7 +214,7 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
                                   : () => _nuevaReserva(
                                         context,
                                         ref,
-                                        estadoActual.habitaciones,
+                                        estadoActual,
                                       ),
                               icon: const Icon(Icons.add, size: 18),
                               label: const Text('Reservar'),
@@ -312,14 +312,52 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
     );
   }
 
-  Future<void> _nuevaReserva(BuildContext context, WidgetRef ref,
-      List<Habitacion> habitaciones) async {
+  Future<void> _nuevaReserva(
+      BuildContext context, WidgetRef ref, HostelEstado estado) async {
     final repo = ref.read(hosteleriaRepoProvider);
     if (repo == null) return;
+
+    // Una habitación ocupada no puede volver a reservarse.
+    final ocupadas = {
+      for (final r in estado.reservasActivas)
+        if (r.estado == HostelReservaEstado.ocupada) r.habitacionId,
+    };
+    final disponibles = habitacionesParaReserva(
+      habitaciones: estado.habitaciones,
+      idsOcupadas: ocupadas,
+    );
+    if (disponibles.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay habitaciones disponibles para reservar.'),
+        ),
+      );
+      return;
+    }
+
+    // Antes de abrir el modal se pregunta el tipo para filtrar el selector.
+    final tipos = tiposHabitacionParaReserva(disponibles);
+    final tipo = await showTipoHabitacionReservaDialog(context, tipos: tipos);
+    if (!context.mounted || tipo == null) return;
+
+    final filtradas = habitacionesParaReserva(
+      habitaciones: disponibles,
+      idsOcupadas: ocupadas,
+      tipo: tipo.isEmpty ? null : tipo,
+    );
+    if (filtradas.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No hay habitaciones libres del tipo "$tipo".'),
+        ),
+      );
+      return;
+    }
+
     final ok = await showNuevaReservaDialog(
       context,
       repo: repo,
-      habitaciones: habitaciones,
+      habitaciones: filtradas,
     );
     if (ok) {
       ref.invalidate(hostelReservasActivasProvider);
