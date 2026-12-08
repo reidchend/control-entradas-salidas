@@ -205,6 +205,7 @@ class _HuespedFormState extends State<HuespedForm> {
                   initialValue: DocumentoTipo.opciones.contains(d.tipoDocumento)
                       ? d.tipoDocumento
                       : DocumentoTipo.cedula,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Tipo de documento',
                     border: OutlineInputBorder(),
@@ -212,7 +213,12 @@ class _HuespedFormState extends State<HuespedForm> {
                   items: [
                     for (final t in DocumentoTipo.opciones)
                       DropdownMenuItem(
-                          value: t, child: Text(DocumentoTipo.label(t))),
+                        value: t,
+                        child: Text(
+                          DocumentoTipo.label(t),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                   onChanged: (v) {
                     d.tipoDocumento = v ?? DocumentoTipo.cedula;
@@ -252,13 +258,17 @@ class _HuespedFormState extends State<HuespedForm> {
                 initialValue: EstadoCivil.opciones.contains(d.estadoCivil)
                     ? d.estadoCivil
                     : null,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Estado civil',
                   border: OutlineInputBorder(),
                 ),
                 items: [
                   for (final e in EstadoCivil.opciones)
-                    DropdownMenuItem(value: e, child: Text(e)),
+                    DropdownMenuItem(
+                      value: e,
+                      child: Text(e, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
                 onChanged: (v) {
                   d.estadoCivil = v;

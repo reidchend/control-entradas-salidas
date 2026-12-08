@@ -666,10 +666,9 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                         ],
                         if (mostrarFormulario) ...[
                           const SizedBox(height: 16),
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                                 Expanded(
                                   child: _panelSeccion(
                                     children: [
@@ -742,7 +741,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                                   ),
                                 ),
                               ],
-                            ),
                           ),
                           if (_error.isNotEmpty && !_errorCliente) ...[
                             const SizedBox(height: 12),
