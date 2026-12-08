@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,6 +35,31 @@ class HosteleriaScreen extends ConsumerStatefulWidget {
 class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   /// La pestaña va en la barra superior: no consume altura del grid.
   int _seccion = 0;
+
+  /// Fuerza un rebuild al cambiar el día para que una reserva futura pase a
+  /// naranja cuando llega su fecha, sin necesidad de refrescar a mano.
+  Timer? _relojDia;
+  DateTime _hoy = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _relojDia = Timer.periodic(const Duration(minutes: 1), (_) {
+      final ahora = DateTime.now();
+      if (ahora.year != _hoy.year ||
+          ahora.month != _hoy.month ||
+          ahora.day != _hoy.day) {
+        _hoy = ahora;
+        if (mounted) setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _relojDia?.cancel();
+    super.dispose();
+  }
 
   Future<void> _abrirHabitacion(
       BuildContext context, WidgetRef ref, Habitacion hab,
