@@ -34,6 +34,14 @@ void main() {
 
     expect(find.text('Modalidad'), findsNothing);
     expect(find.text('Noche'), findsNothing);
+    expect(find.text('Entrada prevista'), findsNothing);
+
+    // La estancia ocupada muestra primero el ingreso y luego la salida.
+    expect(find.text('Ingreso (check-in)'), findsOneWidget);
+    expect(find.text('Salida (check-out)'), findsOneWidget);
+    final xIngreso = tester.getTopLeft(find.text('Ingreso (check-in)')).dx;
+    final xSalida = tester.getTopLeft(find.text('Salida (check-out)')).dx;
+    expect(xIngreso, lessThan(xSalida));
   });
 
   testWidgets('la reserva conserva el detalle de la modalidad', (tester) async {

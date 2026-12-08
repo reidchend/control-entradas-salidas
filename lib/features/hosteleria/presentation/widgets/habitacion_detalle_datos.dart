@@ -17,39 +17,64 @@ class HabitacionDetalleDatos extends StatelessWidget {
     final vencida = restantes != null && restantes < 0;
     final timerColor = vencida ? scheme.error : scheme.primary;
 
+    final ocupada = reserva.estado == HostelReservaEstado.ocupada;
+    final ingreso = reserva.horaEntrada != null
+        ? _fechaHora(reserva.horaEntrada!)
+        : _fecha(reserva.fechaIngreso);
+    final salida = reserva.horaSalida != null
+        ? _fechaHora(reserva.horaSalida!)
+        : reserva.horaLimite != null
+            ? _fechaHora(reserva.horaLimite!)
+            : _fecha(reserva.fechaSalida);
+
     final datos = <Widget>[
       // En una estancia ocupada el color de la tarjeta ya distingue noche
       // (verde) de OP (azul claro); la modalidad solo se muestra en reservas.
-      if (reserva.estado != HostelReservaEstado.ocupada)
+      if (!ocupada)
         _DatoTile(
           icon: Icons.confirmation_number_outlined,
           titulo: 'Modalidad',
           valor: reserva.modalidadLabel,
         ),
-      _DatoTile(
-        icon: Icons.event_available_outlined,
-        titulo: 'Entrada prevista',
-        valor: _fecha(reserva.fechaIngreso),
-      ),
-      if (!reserva.esPorHoras)
+      if (ocupada) ...[
+        // La estancia ya comenzó: primero el check-in real y luego el check-out
+        // previsto (o real si ya se registró).
         _DatoTile(
-          icon: Icons.event_busy_outlined,
-          titulo: 'Salida prevista',
-          valor: _fecha(reserva.fechaSalida),
+          icon: Icons.login,
+          titulo: 'Ingreso (check-in)',
+          valor: ingreso,
         ),
-      if (reserva.horaLimite != null)
+        _DatoTile(
+          icon: Icons.logout,
+          titulo: 'Salida (check-out)',
+          valor: salida,
+        ),
+      ] else ...[
+        _DatoTile(
+          icon: Icons.event_available_outlined,
+          titulo: 'Entrada prevista',
+          valor: _fecha(reserva.fechaIngreso),
+        ),
+        if (!reserva.esPorHoras)
+          _DatoTile(
+            icon: Icons.event_busy_outlined,
+            titulo: 'Salida prevista',
+            valor: _fecha(reserva.fechaSalida),
+          ),
+      ],
+      if (!ocupada && reserva.horaLimite != null)
         _DatoTile(
           icon: Icons.schedule_outlined,
           titulo: 'Límite OP',
           valor: _hora(reserva.horaLimite!),
         ),
-      if (reserva.horaEntrada != null)
+      if (!ocupada && reserva.horaEntrada != null)
         _DatoTile(
           icon: Icons.login,
           titulo: 'Check-in real',
           valor: _fechaHora(reserva.horaEntrada!),
         ),
-      if (reserva.horaSalida != null)
+      if (!ocupada && reserva.horaSalida != null)
         _DatoTile(
           icon: Icons.logout,
           titulo: 'Check-out real',
