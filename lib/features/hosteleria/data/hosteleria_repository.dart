@@ -273,6 +273,7 @@ class HosteleriaRepository {
   Future<HostelGrupo> crearGrupo({
     required String nombre,
     String? notas,
+    int? liderHuespedId,
   }) async {
     final limpio = nombre.trim();
     if (limpio.isEmpty) {
@@ -283,6 +284,7 @@ class HosteleriaRepository {
       'nombre': limpio,
       'notas': _limpiar(notas),
       'activo': 1,
+      'lider_huesped_id': liderHuespedId,
       'creado_en': ahora,
       'updated_at': ahora,
     });
@@ -338,6 +340,26 @@ class HosteleriaRepository {
     }
     await _db.updateById('hosteleria_reservas', reservaId, {
       'grupo_id': grupoId,
+      'updated_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Cambia el líder del grupo. [huespedId] debe ser el titular de una de sus
+  /// estancias; `null` deja el grupo sin líder asignado.
+  Future<void> asignarLiderGrupo({
+    required int grupoId,
+    required int? huespedId,
+  }) async {
+    if (huespedId != null) {
+      final reservas = await getReservasDeGrupo(grupoId);
+      if (!reservas.any((r) => r.huespedId == huespedId)) {
+        throw Exception(
+          'El líder debe ser el titular de una habitación del grupo.',
+        );
+      }
+    }
+    await _db.updateById('hosteleria_grupos', grupoId, {
+      'lider_huesped_id': huespedId,
       'updated_at': DateTime.now().toIso8601String(),
     });
   }
@@ -468,6 +490,14 @@ class HosteleriaRepository {
       });
       await _insertPersonas(tx, reservaId, titular, acompanantes);
       await _insertVehiculos(tx, reservaId, vehiculos);
+      if (grupoId != null) {
+        // El primer huésped del grupo queda como líder si aún no hay uno.
+        await tx.executeCommand(
+          'UPDATE hosteleria_grupos SET lider_huesped_id = \$1, '
+          'updated_at = \$2 WHERE id = \$3 AND lider_huesped_id IS NULL',
+          params: [titular.id, ahora.toIso8601String(), grupoId],
+        );
+      }
       if (ocupar) {
         // Deuda del tipo + pago opcional del paso 2, en la misma transacción.
         // Sin pago queda como "Pendiente por cancelar" y pinta la tarjeta.
@@ -537,6 +567,14 @@ class HosteleriaRepository {
       );
       await _insertPersonas(tx, reservaId, titular, acompanantes);
       await _insertVehiculos(tx, reservaId, vehiculos);
+      if (grupoId != null) {
+        // El primer huésped del grupo queda como líder si aún no hay uno.
+        await tx.executeCommand(
+          'UPDATE hosteleria_grupos SET lider_huesped_id = \$1, '
+          'updated_at = \$2 WHERE id = \$3 AND lider_huesped_id IS NULL',
+          params: [titular.id, ahora.toIso8601String(), grupoId],
+        );
+      }
       await cuentas.registrarCobroCheckIn(
         tx: tx,
         reservaId: reservaId,

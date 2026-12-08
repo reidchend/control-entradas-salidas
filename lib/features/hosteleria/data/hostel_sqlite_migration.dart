@@ -172,6 +172,11 @@ const List<({String tabla, String columna, String ddl})> _migracionesColumnas =
     columna: 'grupo_id',
     ddl: 'ALTER TABLE hosteleria_reservas ADD COLUMN grupo_id INTEGER',
   ),
+  (
+    tabla: 'hosteleria_grupos',
+    columna: 'lider_huesped_id',
+    ddl: 'ALTER TABLE hosteleria_grupos ADD COLUMN lider_huesped_id INTEGER',
+  ),
 ];
 
 /// Crea las tablas/columnas nuevas sin tocar los datos existentes.

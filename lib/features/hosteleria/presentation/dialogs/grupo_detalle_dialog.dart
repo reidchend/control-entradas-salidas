@@ -105,6 +105,22 @@ class _GrupoDetalleDialogState extends State<_GrupoDetalleDialog> {
     }
   }
 
+  /// Nombra a [estancia] como líder del grupo (su titular responde por él).
+  Future<void> _asignarLider(GrupoEstancia estancia) async {
+    try {
+      await widget.repo.asignarLiderGrupo(
+        grupoId: widget.grupoId,
+        huespedId: estancia.reserva.huespedId,
+      );
+      if (!mounted) return;
+      _huboCambios = true;
+      await _cargar();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'No se pudo asignar el líder: $e');
+    }
+  }
+
   Future<void> _archivar() async {
     final resumen = _resumen;
     if (resumen == null) return;
@@ -225,6 +241,34 @@ class _GrupoDetalleDialogState extends State<_GrupoDetalleDialog> {
               _dato('Pendiente', formatoMoneda(resumen.deudaTotal)),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                resumen.tieneLider ? Icons.star : Icons.star_border,
+                size: 16,
+                color: resumen.tieneLider
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  resumen.tieneLider
+                      ? 'Líder: ${resumen.liderNombre}'
+                          '${resumen.liderEstancia != null ? ' · Hab. ${resumen.liderEstancia!.habitacion}' : ''}'
+                      : 'Sin líder asignado · toque la estrella de una habitación',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: resumen.tieneLider
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (resumen.estancias.isEmpty)
             Padding(
@@ -280,6 +324,8 @@ class _GrupoDetalleDialogState extends State<_GrupoDetalleDialog> {
   Widget _filaEstancia(GrupoEstancia estancia, ColorScheme scheme) {
     final r = estancia.reserva;
     final ocupada = r.estado == HostelReservaEstado.ocupada;
+    final esLider =
+        estancia.reserva.huespedId == _resumen?.grupo.liderHuespedId;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       child: Row(
@@ -305,11 +351,36 @@ class _GrupoDetalleDialogState extends State<_GrupoDetalleDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  estancia.huesped,
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        estancia.huesped,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (esLider) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Líder',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 Text(
                   '${ocupada ? 'Ocupada' : 'Reservada'} · '
@@ -320,7 +391,18 @@ class _GrupoDetalleDialogState extends State<_GrupoDetalleDialog> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip:
+                esLider ? 'Líder actual del grupo' : 'Nombrar líder del grupo',
+            onPressed: esLider ? null : () => _asignarLider(estancia),
+            icon: Icon(
+              esLider ? Icons.star : Icons.star_border,
+              size: 18,
+              color: esLider ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 4),
           Text(
             formatoMoneda(estancia.deuda),
             style: TextStyle(

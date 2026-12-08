@@ -110,6 +110,64 @@ void main() {
         closeTo(50, 0.005));
   });
 
+  test('el primer huésped es líder y se puede reasignar', () async {
+    final ctx = await preparar('hostel_grupo_lider_');
+    final grupo = await ctx.repo.crearGrupo(nombre: 'Empresa Líder');
+    expect(grupo.liderHuespedId, isNull);
+
+    final ahora = DateTime.now();
+    final a = await huesped(ctx.repo, 'Ana', 'V-10101010');
+    final b = await huesped(ctx.repo, 'Luis', 'V-20202020');
+    final externo = await huesped(ctx.repo, 'Pedro', 'V-30303030');
+
+    await ctx.repo.crearEstancia(
+      habitacionId: ctx.habA,
+      fechaIngreso: ahora,
+      fechaSalida: ahora.add(const Duration(days: 1)),
+      titular: a,
+      capacidadMax: 2,
+      ocupar: true,
+      grupoId: grupo.id,
+    );
+    await ctx.repo.crearEstancia(
+      habitacionId: ctx.habB,
+      fechaIngreso: ahora,
+      fechaSalida: ahora.add(const Duration(days: 1)),
+      titular: b,
+      capacidadMax: 2,
+      ocupar: true,
+      grupoId: grupo.id,
+    );
+
+    // La primera estancia deja a su titular como líder; la segunda no lo pisa.
+    var actual = (await ctx.repo.getGrupo(grupo.id))!;
+    expect(actual.liderHuespedId, a.id);
+    expect(actual.esLider(a.id), isTrue);
+
+    var resumen = (await ctx.repo.getGrupoResumen(grupo.id))!;
+    expect(resumen.tieneLider, isTrue);
+    expect(resumen.liderNombre, 'Ana');
+
+    // Reasignar el liderazgo a otro titular del grupo.
+    await ctx.repo.asignarLiderGrupo(grupoId: grupo.id, huespedId: b.id);
+    actual = (await ctx.repo.getGrupo(grupo.id))!;
+    expect(actual.liderHuespedId, b.id);
+    resumen = (await ctx.repo.getGrupoResumen(grupo.id))!;
+    expect(resumen.liderNombre, 'Luis');
+
+    // Un huésped ajeno al grupo no puede quedar como líder.
+    await expectLater(
+      ctx.repo.asignarLiderGrupo(grupoId: grupo.id, huespedId: externo.id),
+      throwsA(isA<Exception>()),
+    );
+    expect((await ctx.repo.getGrupo(grupo.id))!.liderHuespedId, b.id);
+
+    // También se puede dejar el grupo sin líder.
+    await ctx.repo.asignarLiderGrupo(grupoId: grupo.id, huespedId: null);
+    expect((await ctx.repo.getGrupo(grupo.id))!.liderHuespedId, isNull);
+    expect((await ctx.repo.getGrupoResumen(grupo.id))!.tieneLider, isFalse);
+  });
+
   test('cobro conjunto distribuye el pago entre las habitaciones', () async {
     final ctx = await preparar('hostel_grupo_cobro_');
     final grupo = await ctx.repo.crearGrupo(nombre: 'Congreso médico');
@@ -322,6 +380,12 @@ void main() {
       'reserva_id INTEGER, metodo TEXT NOT NULL, '
       'monto REAL NOT NULL DEFAULT 0, creado_en TEXT, notas TEXT)',
     );
+    // Grupo con el esquema anterior al líder.
+    await vieja.execute(
+      'CREATE TABLE hosteleria_grupos ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, notas TEXT, '
+      'activo INTEGER DEFAULT 1, creado_en TEXT, updated_at TEXT)',
+    );
     await vieja.close();
 
     final backend = SqliteDbBackend(ruta);
@@ -340,6 +404,9 @@ void main() {
     final columnas =
         await backend.db.rawQuery('PRAGMA table_info(hosteleria_reservas)');
     expect(columnas.map((c) => c['name']), contains('grupo_id'));
+    final columnasGrupo =
+        await backend.db.rawQuery('PRAGMA table_info(hosteleria_grupos)');
+    expect(columnasGrupo.map((c) => c['name']), contains('lider_huesped_id'));
 
     final repo = HosteleriaRepository(backend);
     final grupo = await repo.crearGrupo(nombre: 'Migrado');

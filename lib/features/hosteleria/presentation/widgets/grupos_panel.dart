@@ -160,6 +160,12 @@ class _GrupoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final grupo = resumen.grupo;
+    final notas = (grupo.notas ?? '').trim();
+    final lider = resumen.liderNombre;
+    final detalles = [
+      if (lider != null) 'Líder: $lider',
+      if (notas.isNotEmpty) notas,
+    ];
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -191,7 +197,7 @@ class _GrupoCard extends StatelessWidget {
                     Text(
                       '${resumen.habitaciones} habitación'
                       '${resumen.habitaciones == 1 ? '' : 'es'}'
-                      '${(grupo.notas ?? '').trim().isNotEmpty ? ' · ${grupo.notas}' : ''}',
+                      '${detalles.isEmpty ? '' : ' · ${detalles.join(' · ')}'}',
                       style: TextStyle(
                           fontSize: 12, color: scheme.onSurfaceVariant),
                       maxLines: 1,

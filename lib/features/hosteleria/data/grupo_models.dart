@@ -30,4 +30,19 @@ class GrupoResumen {
   int get habitaciones => estancias.length;
 
   bool get tieneDeuda => deudaTotal > 0.005;
+
+  /// Estancia cuyo titular es el líder del grupo (si sigue perteneciendo).
+  GrupoEstancia? get liderEstancia {
+    final id = grupo.liderHuespedId;
+    if (id == null) return null;
+    for (final estancia in estancias) {
+      if (estancia.reserva.huespedId == id) return estancia;
+    }
+    return null;
+  }
+
+  /// Nombre del líder, o `null` si el grupo aún no tiene uno asignado.
+  String? get liderNombre => liderEstancia?.huesped;
+
+  bool get tieneLider => liderEstancia != null;
 }

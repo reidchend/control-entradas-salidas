@@ -316,6 +316,7 @@ class HostelGrupo {
     required this.nombre,
     this.notas,
     this.activo = true,
+    this.liderHuespedId,
     this.creadoEn,
     this.updatedAt,
   });
@@ -324,8 +325,15 @@ class HostelGrupo {
   final String nombre;
   final String? notas;
   final bool activo;
+
+  /// Titular que responde por el grupo (empresa/evento). Puede quedar nulo
+  /// mientras el grupo no tenga habitaciones asignadas.
+  final int? liderHuespedId;
   final DateTime? creadoEn;
   final DateTime? updatedAt;
+
+  /// `true` si [huespedId] es el titular líder del grupo.
+  bool esLider(int huespedId) => liderHuespedId == huespedId;
 
   factory HostelGrupo.fromMap(Map<String, dynamic> m) => HostelGrupo(
         id: m['id'] as int,
@@ -336,6 +344,7 @@ class HostelGrupo {
             : (m['activo'] is bool
                 ? m['activo'] as bool
                 : (m['activo'] as num) != 0),
+        liderHuespedId: (m['lider_huesped_id'] as num?)?.toInt(),
         creadoEn: HostelReserva._parseDate(m['creado_en']),
         updatedAt: HostelReserva._parseDate(m['updated_at']),
       );
@@ -345,6 +354,7 @@ class HostelGrupo {
         'nombre': nombre,
         'notas': notas,
         'activo': activo,
+        'lider_huesped_id': liderHuespedId,
       };
 }
 

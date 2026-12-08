@@ -207,6 +207,14 @@ ALTER TABLE public.hosteleria_reservas
 
 CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo
     ON public.hosteleria_reservas(grupo_id);
+
+-- Líder del grupo: titular que responde por la empresa/evento.
+ALTER TABLE public.hosteleria_grupos
+    ADD COLUMN IF NOT EXISTS lider_huesped_id integer
+    REFERENCES public.hosteleria_huespedes(id);
+
+CREATE INDEX IF NOT EXISTS idx_hosteleria_grupos_lider
+    ON public.hosteleria_grupos(lider_huesped_id);
 ```
 
 Permisos (la tabla la crea `postgres`):
@@ -218,7 +226,8 @@ GRANT ALL ON TABLE public.hosteleria_grupos TO control_app;
 GRANT ALL ON SEQUENCE public.hosteleria_grupos_id_seq TO control_app;
 ```
 
-Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql`.
+Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql` y
+`supabase/migrations/20261208010000_hosteleria_grupos_lider.sql`.
 **No ejecutar sin autorización** con el rol `postgres`.
 
 ## 6. Verificación rápida
