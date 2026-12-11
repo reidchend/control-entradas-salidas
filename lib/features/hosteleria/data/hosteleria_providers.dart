@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/usuarios_providers.dart';
 import '../../../core/auth/usuarios_repository.dart';
+import '../../../core/data/postgres_providers.dart';
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
 import 'cuenta_models.dart';
@@ -200,6 +201,30 @@ final hostelEstadoProvider =
           r,
     ],
   );
+});
+
+/// Habitaciones con una comanda POS abierta (consumo en el restaurante).
+///
+/// Se lee de PostgreSQL aunque Hostelería esté en modo pruebas (SQLite): el
+/// POS es quien registra las comandas en la base compartida. Si no hay
+/// conexión, devuelve un conjunto vacío y el grid no muestra el indicador.
+final hostelComandasPosProvider =
+    FutureProvider.autoDispose<Set<int>>((ref) async {
+  final pg = ref.watch(postgresServiceProvider);
+  if (pg == null) return const <int>{};
+  try {
+    final rows = await pg.executeSql(
+      "SELECT DISTINCT habitacion_id FROM pos_comandas "
+      "WHERE estado = 'abierta' AND habitacion_id IS NOT NULL",
+    );
+    return {
+      for (final r in rows)
+        if (r['habitacion_id'] is num) (r['habitacion_id'] as num).toInt(),
+    };
+  } catch (_) {
+    // POS sin migración, sin conexión o base distinta: el grid sigue normal.
+    return const <int>{};
+  }
 });
 
 /// Reservas activas (reservada/ocupada) con datos del huésped.

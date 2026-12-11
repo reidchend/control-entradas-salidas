@@ -424,6 +424,105 @@ class PosVentasRepository {
     return cambiarEstadoComanda(comandaId, 'cerrada');
   }
 
+  /// Deja la comanda como cuenta pendiente en Hostelería: descuenta inventario,
+  /// cierra la comanda sin crear venta y registra una deuda en
+  /// `hosteleria_cuentas` asociada a la reserva/ocupante de la habitación.
+  ///
+  /// Requiere que la habitación tenga una reserva en estado `ocupada`.
+  /// Devuelve el ID de la cuenta creada en `hosteleria_cuentas`.
+  Future<int> dejarComoCuentaPendiente({
+    required int comandaId,
+    required int habitacionId,
+    required int sesionId,
+    required int usuarioId,
+    required List<Map<String, dynamic>> items,
+    required double total,
+  }) async {
+    // Modo desarrollador: sin escritura en BD
+    if (sesionId == 0) return -1;
+    if (comandaId < 0) throw ArgumentError('Comanda inválida');
+
+    // 1. Verificar reserva activa (ocupada) en la habitación y obtener huesped_id/reserva_id
+    final resRows = await _db.client
+        .from('hosteleria_reservas')
+        .select('id, huesped_id')
+        .eq('habitacion_id', habitacionId)
+        .eq('estado', 'ocupada')
+        .order('fecha_ingreso', ascending: false)
+        .limit(1);
+    if (resRows.isEmpty) {
+      throw Exception(
+          'La habitación $habitacionId no tiene una reserva ocupada. '
+          'No se puede cargar la cuenta al huésped.');
+    }
+    final reservaId = resRows.first['id'] as int;
+    final huespedId = resRows.first['huesped_id'] as int;
+
+    // 2. Aplicar movimientos de inventario (igual que al cobrar)
+    final movs = await resolverMovimientosVenta(items);
+    final now = DateTime.now().toIso8601String();
+    for (final mov in movs) {
+      final productoId = mov['producto_id'] as int;
+      final cantidad = (mov['cantidad'] as num).toDouble();
+      final almacen = (mov['almacen'] as String?)?.trim() ?? 'principal';
+
+      final exRows = await _db.client
+          .from('existencias')
+          .select('id, cantidad')
+          .eq('producto_id', productoId)
+          .eq('almacen', almacen)
+          .limit(1);
+      final cantAnterior =
+          exRows.isNotEmpty ? (exRows.first['cantidad'] as num? ?? 0).toDouble() : 0.0;
+      final cantNueva = cantAnterior - cantidad;
+
+      await _db.insert('movimientos', {
+        'producto_id': productoId,
+        'venta_id': null, // no hay venta cobrada
+        'venta_sync_uuid': null,
+        'tipo': 'consumo_habitacion', // tipo específico para distinguir
+        'cantidad': cantidad,
+        'cantidad_anterior': cantAnterior,
+        'cantidad_nueva': cantNueva,
+        'peso_total': 0,
+        'registrado_por': 'POS → Hostelería',
+        'observaciones':
+            'Consumo habitación ${habitacionId} → cuenta huésped #$huespedId',
+        'almacen': almacen,
+        'fecha_movimiento': now,
+        'created_at': now,
+      });
+      if (exRows.isNotEmpty) {
+        await _db.updateById(
+            'existencias', exRows.first['id'] as int, {'cantidad': cantNueva});
+      }
+    }
+
+    // 3. Insertar deuda en hosteleria_cuentas
+    final cuentaId = await _db.insert('hosteleria_cuentas', {
+      'huesped_id': huespedId,
+      'reserva_id': reservaId,
+      'tipo': 'deuda',
+      'descripcion':
+          'Consumo POS habitación ${habitacionId} (comanda #$comandaId)',
+      'monto': total,
+      'monto_original': total,
+      'monto_pendiente': total,
+      'pago_id': null,
+      'referencia': 'POS-$comandaId',
+      'estado': 'pendiente',
+      'creado_en': now,
+    });
+
+    // 4. Cerrar la comanda sin crear venta
+    await cambiarEstadoComanda(comandaId, 'cerrada');
+
+    // 5. Invalidar caché de ocupación
+    // (El llamador hará ref.invalidate de providers)
+
+    return cuentaId;
+  }
+
   Future<void> eliminarComanda(int comandaId) async {
     await _db.deleteById('pos_comandas', comandaId);
   }

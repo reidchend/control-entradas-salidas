@@ -16,6 +16,7 @@ class HabitacionTile extends StatelessWidget {
     required this.onCambiarEstado,
     required this.onVerCuentas,
     this.deudaPendiente,
+    this.consumoPos = false,
   });
 
   final Habitacion habitacion;
@@ -28,6 +29,10 @@ class HabitacionTile extends StatelessWidget {
 
   /// Monto pendiente de cobro, si la estancia tiene una deuda abierta.
   final double? deudaPendiente;
+
+  /// Hay una comanda POS abierta para esta habitación: el huésped está
+  /// consumiendo en el restaurante.
+  final bool consumoPos;
 
   /// Nombre que se muestra en la tarjeta: el huésped de la estancia (o de la
   /// reserva) para saber quién está sin abrir el modal; si no hay nombre, el
@@ -148,6 +153,26 @@ class HabitacionTile extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 6),
+                            if (consumoPos) ...[
+                              Tooltip(
+                                message:
+                                    'El huésped está consumiendo en el restaurante (POS)',
+                                child: Container(
+                                  width: 19,
+                                  height: 19,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF00695C),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Icon(
+                                    Icons.restaurant,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                            ],
                             Expanded(
                               child: Text(
                                 'HAB ${habitacion.numero}',

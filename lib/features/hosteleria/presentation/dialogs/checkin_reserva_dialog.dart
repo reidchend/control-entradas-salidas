@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/models/hosteleria_models.dart';
 import '../../../../core/models/pos_models.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formato_moneda.dart';
 import '../../data/cuenta_models.dart';
 import '../../data/hosteleria_repository.dart';
 import '../../data/metodo_pago_models.dart';
 import '../forms/huesped_draft.dart';
+import '../widgets/checkin_acompanantes_seccion.dart';
+import '../widgets/checkin_cliente_seccion.dart';
+import '../widgets/checkin_estadia_seccion.dart';
+import '../widgets/checkin_estancias_anteriores_card.dart';
+import '../widgets/checkin_pago_paso.dart';
+import '../widgets/checkin_seccion_ui.dart';
 import '../widgets/huesped_form.dart';
-import '../widgets/pago_multi_form.dart';
 import 'acompanante_dialog.dart';
 import 'grupo_form_dialog.dart';
 import 'tasa_cambio_dialog.dart';
@@ -30,6 +33,10 @@ enum CheckinModo {
 /// Diálogo orquestador de reserva/check-in con datos completos del titular,
 /// acompañantes (limitados por la capacidad del tipo de habitación) y
 /// vehículos. Retorna `true` si se guardó.
+///
+/// La UI por secciones vive en `presentation/widgets/checkin_*.dart`; este
+/// archivo conserva el estado y las operaciones (guardar cliente, preparar
+/// el cobro, confirmar la estancia).
 Future<bool> showCheckinReservaDialog(
   BuildContext context, {
   required HosteleriaRepository repo,
@@ -362,28 +369,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     if (v != null) setState(() => _vehiculos[i] = v);
   }
 
-  Future<void> _fecha(bool ingreso) async {
-    final base = ingreso ? _ingreso : _salida;
-    final primera =
-        ingreso ? DateTime.now() : _ingreso.add(const Duration(days: 1));
-    final d = await showDatePicker(
-      context: context,
-      initialDate: base.isAfter(primera) ? base : primera,
-      firstDate: ingreso ? DateTime.now() : primera,
-      lastDate: DateTime.now().add(const Duration(days: 366)),
-    );
-    if (d == null) return;
-    setState(() {
-      if (ingreso) {
-        _ingreso = d;
-        _syncSalidaDesdeNoches();
-      } else {
-        _salida = d;
-        _syncNochesDesdeSalida();
-      }
-    });
-  }
-
   void _syncSalidaDesdeNoches() {
     if (_modalidad == ModalidadEstancia.horas) return;
     final inDate = DateTime(_ingreso.year, _ingreso.month, _ingreso.day);
@@ -630,8 +615,32 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
     }
   }
 
-  String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}/'
-      '${d.month.toString().padLeft(2, '0')}/${d.year}';
+  Future<void> _nuevoGrupo() async {
+    setState(() => _cargandoGrupos = true);
+    try {
+      final grupo = await showGrupoFormDialog(
+        context,
+        repo: widget.repo,
+      );
+      if (grupo == null || !mounted) {
+        if (mounted) setState(() => _cargandoGrupos = false);
+        return;
+      }
+      final grupos = await widget.repo.getGrupos();
+      if (!mounted) return;
+      setState(() {
+        _grupos = grupos;
+        _grupoId = grupo.id;
+        _cargandoGrupos = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cargandoGrupos = false;
+        _error = 'No se pudo crear el grupo: $e';
+      });
+    }
+  }
 
   String get _titulo => switch (widget.modo) {
         CheckinModo.reserva => 'Nueva reserva',
@@ -643,26 +652,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
         CheckinModo.reserva => 'Reservar',
         _ => 'Registrar check-in',
       };
-
-  /// Encierra una de las tres columnas para separarlas visualmente.
-  Widget _panelSeccion({required List<Widget> children}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.75),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -682,16 +671,67 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
             ? const SizedBox(
                 height: 120, child: Center(child: CircularProgressIndicator()))
             : _paso == 2 && _esCheckin
-                ? _pasoPago()
+                ? CheckinPagoPaso(
+                    habitacion: _habitacion,
+                    modalidad: _modalidad,
+                    noches: _noches,
+                    costoEstanciaActual: _costoEstanciaActual,
+                    montoBase: _montoBase,
+                    totalAPagar: _totalAPagar,
+                    metodosPago: _metodosPago,
+                    creditoFavor: _creditoFavor,
+                    tasaCambio: _tasaCambio,
+                    tasaActualizadaEn: _tasaActualizadaEn,
+                    error: _error,
+                    pendientesAnteriores: _pendientesAnteriores,
+                    deudasSeleccionadas: _deudasAnterioresSeleccionadas,
+                    usarSaldoFavor: _usarSaldoFavor,
+                    deudaAnteriorSeleccionada: _deudaAnterior,
+                    favorAnterior: _favorAnterior,
+                    onLineasChanged: (lineas) =>
+                        setState(() => _lineas = lineas),
+                    onEditarTasa: _editarTasa,
+                    onToggleDeuda: (id, v) => setState(() {
+                      if (v ?? false) {
+                        _deudasAnterioresSeleccionadas.add(id);
+                      } else {
+                        _deudasAnterioresSeleccionadas.remove(id);
+                      }
+                    }),
+                    onUsarSaldoFavorChanged: (v) =>
+                        setState(() => _usarSaldoFavor = v),
+                  )
                 : SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (usarBuscador) ...[
-                          _resumenHabitacion(),
+                          if (_habitacion != null)
+                            ResumenHabitacionFila(habitacion: _habitacion!),
                           const SizedBox(height: 12),
-                          _seccionCliente(),
+                          ClienteIdentificacionSeccion(
+                            tipoDoc: _tipoDoc,
+                            docCtrl: _docCtrl,
+                            docFocus: _docFocus,
+                            buscando: _buscandoDocumento,
+                            guardando: _guardando,
+                            clienteListo: _clienteListo,
+                            clienteExistente: _clienteExistente,
+                            titularEtiqueta: _titular.etiqueta,
+                            formVersion: _formVersion,
+                            error: _errorCliente ? _error : '',
+                            onTipoDocChanged: (v) => setState(() {
+                              _tipoDoc = v;
+                              _titular.tipoDocumento = v;
+                            }),
+                            onDocChanged: (v) {
+                              _titular.numeroDocumento = v;
+                              _titular.tipoDocumento = _tipoDoc;
+                            },
+                            onBuscar: _buscarHuespedPorDocumento,
+                            onLimpiar: _limpiarCliente,
+                          ),
                         ],
                         if (mostrarFormulario) ...[
                           const SizedBox(height: 16),
@@ -699,9 +739,10 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
-                                child: _panelSeccion(
+                                child: CheckinPanelSeccion(
                                   children: [
-                                    const _Seccion(titulo: 'Datos del titular'),
+                                    const SeccionTitulo(
+                                        titulo: 'Datos del titular'),
                                     const SizedBox(height: 8),
                                     HuespedForm(
                                       key: ValueKey(_formVersion),
@@ -716,57 +757,76 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: _panelSeccion(
+                                child: CheckinPanelSeccion(
                                   children: [
-                                    _seccionAcompanantes(),
+                                    AcompanantesSeccion(
+                                      acompanantes: _acompanantes,
+                                      personas: _personas,
+                                      capacidad: _capacidad,
+                                      guardando: _guardando,
+                                      onAgregar: _agregarAcompanante,
+                                      onEditar: _editarAcompanante,
+                                      onEliminar: (i) => setState(
+                                          () => _acompanantes.removeAt(i)),
+                                    ),
                                     const SizedBox(height: 16),
-                                    _seccionVehiculos(),
+                                    VehiculosSeccion(
+                                      vehiculos: _vehiculos,
+                                      guardando: _guardando,
+                                      onAgregar: _agregarVehiculo,
+                                      onEditar: _editarVehiculo,
+                                      onEliminar: (i) => setState(
+                                          () => _vehiculos.removeAt(i)),
+                                    ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: _panelSeccion(
+                                child: CheckinPanelSeccion(
                                   children: [
-                                    const _Seccion(titulo: 'Estadía'),
-                                    const SizedBox(height: 8),
-                                    _habitacionSelector(),
-                                    const SizedBox(height: 12),
-                                    _grupoSelector(),
-                                    const SizedBox(height: 12),
-                                    _modalidadSelector(),
-                                    const SizedBox(height: 12),
-                                    if (_modalidad ==
-                                        ModalidadEstancia.noche) ...[
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Entrada',
-                                                  _ingreso,
-                                                  () => _fecha(true))),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Salida',
-                                                  _salida,
-                                                  () => _fecha(false))),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      _selectorNoches(),
-                                    ] else
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                              child: _fechaBoton(
-                                                  'Entrada',
-                                                  _ingreso,
-                                                  () => _fecha(true))),
-                                          const SizedBox(width: 8),
-                                          Expanded(child: _bloqueSelector()),
-                                        ],
-                                      ),
+                                    EstadiaSeccion(
+                                      habitaciones: widget.habitaciones,
+                                      habitacion: _habitacion,
+                                      habitacionFija: widget.habitacionFija ??
+                                          widget.reservaExistente,
+                                      grupos: _grupos,
+                                      grupoId: _grupoId,
+                                      cargandoGrupos: _cargandoGrupos,
+                                      guardando: _guardando,
+                                      ingreso: _ingreso,
+                                      salida: _salida,
+                                      modalidad: _modalidad,
+                                      bloqueHoras: _bloqueHoras,
+                                      noches: _noches,
+                                      onHabitacionChanged: (id) => setState(
+                                          () => _habitacion = widget
+                                              .habitaciones
+                                              .firstWhere((h) => h.id == id)),
+                                      onGrupoChanged: (id) =>
+                                          setState(() => _grupoId = id),
+                                      onNuevoGrupo: _nuevoGrupo,
+                                      onModalidadChanged: (m) => setState(() {
+                                        _modalidad = m;
+                                        if (m == ModalidadEstancia.noche) {
+                                          _syncNochesDesdeSalida();
+                                        }
+                                      }),
+                                      onIngresoChanged: (d) => setState(() {
+                                        _ingreso = d;
+                                        _syncSalidaDesdeNoches();
+                                      }),
+                                      onSalidaChanged: (d) => setState(() {
+                                        _salida = d;
+                                        _syncNochesDesdeSalida();
+                                      }),
+                                      onNochesChanged: (n) => setState(() {
+                                        _noches = n;
+                                        _syncSalidaDesdeNoches();
+                                      }),
+                                      onBloqueChanged: (v) =>
+                                          setState(() => _bloqueHoras = v),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -781,7 +841,7 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
                           ],
                         ] else ...[
                           const SizedBox(height: 16),
-                          _pistaDocumento(),
+                          const PistaDocumento(),
                         ],
                       ],
                     ),
@@ -829,731 +889,6 @@ class _CheckinReservaDialogState extends State<_CheckinReservaDialog> {
           ),
         ],
       ],
-    );
-  }
-
-  /// Paso 2: cobro con uno o varios métodos y resumen del resultado.
-  Widget _pasoPago() {
-    final scheme = Theme.of(context).colorScheme;
-
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _resumenHabitacion(),
-          const SizedBox(height: 14),
-          const _Seccion(titulo: 'Pago de la habitación'),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(_modalidad == ModalidadEstancia.noche
-                          ? 'Costo de la estancia ($_noches noche${_noches == 1 ? '' : 's'})'
-                          : 'Costo de la estancia'),
-                      Text(
-                        formatoMoneda(_costoEstanciaActual),
-                        style: const TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  if (_montoBase != _costoEstanciaActual) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Total a pagar ahora',
-                            style: TextStyle(color: scheme.onSurfaceVariant)),
-                        Text(
-                          formatoMoneda(_totalAPagar),
-                          style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: scheme.primary),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _historialAnterior(),
-          const SizedBox(height: 12),
-          PagoMultiForm(
-            metodos: _metodosPago,
-            total: _montoBase,
-            credito: _creditoFavor,
-            tasa: _tasaCambio,
-            tasaActualizadaEn: _tasaActualizadaEn,
-            onLineasChanged: (lineas) => setState(() => _lineas = lineas),
-            onEditarTasa: _editarTasa,
-          ),
-          if (_error.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            SelectableText(_error,
-                style: TextStyle(color: scheme.error, fontSize: 12.5)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Muestra deudas/saldos de estancias anteriores y permite decidir si se
-  /// aplican al cobro de la estancia actual.
-  Widget _historialAnterior() {
-    if (_pendientesAnteriores.isEmpty) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.history, size: 18, color: scheme.primary),
-                const SizedBox(width: 6),
-                const Text('Estancias anteriores',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final c in _pendientesAnteriores)
-              if (c.esFavor)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.account_balance_wallet_outlined,
-                      size: 20, color: appColor(context, 'success')),
-                  title: Text(c.etiquetaTraslado,
-                      style: const TextStyle(fontSize: 12.5)),
-                  subtitle: Text(c.descripcion,
-                      style: TextStyle(
-                          fontSize: 11, color: scheme.onSurfaceVariant)),
-                  trailing: Text(formatoMoneda(c.saldoPendiente),
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                )
-              else
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: _deudasAnterioresSeleccionadas.contains(c.id),
-                  onChanged: (v) => setState(() {
-                    if (v ?? false) {
-                      _deudasAnterioresSeleccionadas.add(c.id);
-                    } else {
-                      _deudasAnterioresSeleccionadas.remove(c.id);
-                    }
-                  }),
-                  title: Text(c.etiquetaTraslado,
-                      style: const TextStyle(fontSize: 12.5)),
-                  subtitle: Text(c.descripcion,
-                      style: TextStyle(
-                          fontSize: 11, color: scheme.onSurfaceVariant)),
-                  secondary: Text(formatoMoneda(c.saldoPendiente),
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                ),
-            if (_favorAnterior > 0)
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _usarSaldoFavor,
-                onChanged: (v) => setState(() => _usarSaldoFavor = v ?? false),
-                title: const Text('Usar saldo a favor para pagar'),
-                subtitle: Text(formatoMoneda(_favorAnterior)),
-              ),
-            if (_deudaAnterior > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Deudas anteriores seleccionadas: ${formatoMoneda(_deudaAnterior)}',
-                  style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: appColor(context, 'warning')),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'Estos saldos se reflejarán en la cuenta de esta estancia con '
-                'su día o turno.',
-                style:
-                    TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Encabezado compacto con la habitación fija (cuando viene de una tarjeta).
-  Widget _resumenHabitacion() {
-    final h = _habitacion;
-    if (h == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(Icons.meeting_room_outlined, size: 18, color: scheme.primary),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            'Habitación ${h.numero}'
-            '${h.tipo != null ? ' · ${h.tipo}' : ''} '
-            '(cap. ${h.maxPersonas})',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Paso 1: identificación del cliente por documento (reserva o check-in).
-  Widget _seccionCliente() {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.badge_outlined, size: 18, color: scheme.primary),
-              const SizedBox(width: 6),
-              Text(
-                'Identificación del cliente',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 150,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('tipo-doc-$_formVersion'),
-                  initialValue: DocumentoTipo.opciones.contains(_tipoDoc)
-                      ? _tipoDoc
-                      : DocumentoTipo.cedula,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo',
-                    border: OutlineInputBorder(),
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  ),
-                  items: [
-                    for (final t in DocumentoTipo.opciones)
-                      DropdownMenuItem(
-                        value: t,
-                        child: Text(
-                          DocumentoTipo.label(t),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: _guardando
-                      ? null
-                      : (v) => setState(() {
-                            _tipoDoc = v ?? DocumentoTipo.cedula;
-                            _titular.tipoDocumento = _tipoDoc;
-                          }),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 230,
-                child: TextField(
-                  controller: _docCtrl,
-                  focusNode: _docFocus,
-                  autofocus: !_clienteListo,
-                  enabled: !_guardando,
-                  textInputAction: TextInputAction.search,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(
-                    labelText: 'N° de documento',
-                    hintText: 'Ej: V-12345678',
-                    border: const OutlineInputBorder(),
-                    helperText: _clienteListo
-                        ? 'Enter para buscar otro cliente'
-                        : 'Enter para buscar',
-                    helperMaxLines: 1,
-                    suffixIcon: _buscandoDocumento
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : IconButton(
-                            tooltip: 'Buscar cliente',
-                            icon: const Icon(Icons.search),
-                            onPressed:
-                                _guardando ? null : _buscarHuespedPorDocumento,
-                          ),
-                  ),
-                  onChanged: (v) {
-                    _titular.numeroDocumento = v;
-                    _titular.tipoDocumento = _tipoDoc;
-                  },
-                  onSubmitted: (_) => _buscarHuespedPorDocumento(),
-                ),
-              ),
-              if (_clienteExistente) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _bannerCliente(
-                    color: appColor(context, 'success'),
-                    icon: Icons.verified_user_outlined,
-                    texto: 'Cliente registrado: ${_titular.etiqueta}. '
-                        'Revise o actualice sus datos.',
-                    accion: TextButton(
-                      onPressed: _guardando ? null : _limpiarCliente,
-                      child: const Text('Cambiar'),
-                    ),
-                  ),
-                ),
-              ] else if (_clienteListo) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _bannerCliente(
-                    color: appColor(context, 'info'),
-                    icon: Icons.person_add_alt_1_outlined,
-                    texto:
-                        'Cliente nuevo: complete los datos para registrarlo.',
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (_error.isNotEmpty && _errorCliente) ...[
-            const SizedBox(height: 10),
-            SelectableText(
-              _error,
-              style: TextStyle(color: scheme.error),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _bannerCliente({
-    required Color color,
-    required IconData icon,
-    required String texto,
-    Widget? accion,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              texto,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ),
-          if (accion != null) accion,
-        ],
-      ),
-    );
-  }
-
-  /// Ayuda mostrada mientras no se ha buscado el documento del cliente.
-  Widget _pistaDocumento() {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Busque al cliente por documento para continuar. Si no '
-              'existe, se abrirá el formulario para registrarlo.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _habitacionSelector() {
-    final fija = widget.habitacionFija ?? widget.reservaExistente;
-    if (fija != null) {
-      final h = _habitacion;
-      return InputDecorator(
-        decoration: const InputDecoration(
-          labelText: 'Habitación',
-          border: OutlineInputBorder(),
-        ),
-        child: Text(h == null
-            ? 'Habitación'
-            : '${h.numero}${h.tipo != null ? ' · ${h.tipo}' : ''} '
-                '(cap. ${h.maxPersonas})'),
-      );
-    }
-    return DropdownButtonFormField<int>(
-      initialValue: _habitacion?.id,
-      decoration: const InputDecoration(
-        labelText: 'Habitación',
-        border: OutlineInputBorder(),
-      ),
-      items: [
-        for (final h in widget.habitaciones)
-          DropdownMenuItem(
-            value: h.id,
-            child:
-                Text('${h.numero} · ${h.tipo ?? ''} (cap. ${h.maxPersonas})'),
-          ),
-      ],
-      onChanged: (id) => setState(() {
-        _habitacion = widget.habitaciones.firstWhere((h) => h.id == id);
-      }),
-    );
-  }
-
-  /// Selector del grupo de habitaciones (empresa/evento) al que pertenece la
-  /// estancia, con opción de crear uno nuevo sin salir del diálogo.
-  Widget _grupoSelector() {
-    final valor = _grupoId != null && _grupos.any((g) => g.id == _grupoId)
-        ? _grupoId
-        : null;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: DropdownButtonFormField<int?>(
-            key: ValueKey('grupo-${_grupos.length}-$valor'),
-            initialValue: valor,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Grupo (opcional)',
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            items: [
-              const DropdownMenuItem<int?>(
-                value: null,
-                child: Text('Sin grupo'),
-              ),
-              for (final g in _grupos)
-                DropdownMenuItem<int?>(
-                  value: g.id,
-                  child: Text(g.nombre, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged:
-                _guardando ? null : (id) => setState(() => _grupoId = id),
-          ),
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          tooltip: 'Nuevo grupo',
-          onPressed: _guardando || _cargandoGrupos ? null : _nuevoGrupo,
-          icon: _cargandoGrupos
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.add_circle_outline),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _nuevoGrupo() async {
-    setState(() => _cargandoGrupos = true);
-    try {
-      final grupo = await showGrupoFormDialog(
-        context,
-        repo: widget.repo,
-      );
-      if (grupo == null || !mounted) {
-        if (mounted) setState(() => _cargandoGrupos = false);
-        return;
-      }
-      final grupos = await widget.repo.getGrupos();
-      if (!mounted) return;
-      setState(() {
-        _grupos = grupos;
-        _grupoId = grupo.id;
-        _cargandoGrupos = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _cargandoGrupos = false;
-        _error = 'No se pudo crear el grupo: $e';
-      });
-    }
-  }
-
-  Widget _fechaBoton(String label, DateTime fecha, VoidCallback onTap) {
-    return OutlinedButton.icon(
-      icon: const Icon(Icons.calendar_today, size: 16),
-      label: Text('$label: ${_fmt(fecha)}'),
-      onPressed: _guardando ? null : onTap,
-    );
-  }
-
-  Widget _modalidadSelector() {
-    return SegmentedButton<ModalidadEstancia>(
-      segments: const [
-        ButtonSegment(
-          value: ModalidadEstancia.noche,
-          label: Text('Por noche'),
-          icon: Icon(Icons.nights_stay_outlined),
-        ),
-        ButtonSegment(
-          value: ModalidadEstancia.horas,
-          label: Text('Por horas (OP)'),
-          icon: Icon(Icons.timer_outlined),
-        ),
-      ],
-      selected: {_modalidad},
-      onSelectionChanged: (s) {
-        if (_guardando) return;
-        setState(() {
-          _modalidad = s.first;
-          if (_modalidad == ModalidadEstancia.noche) {
-            _syncNochesDesdeSalida();
-          }
-        });
-      },
-    );
-  }
-
-  Widget _selectorNoches() {
-    final noches = _noches < 1 ? 1 : _noches;
-    return Row(
-      children: [
-        Expanded(
-          child: InputDecorator(
-            decoration: const InputDecoration(
-              labelText: 'Noches a cobrar',
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.remove_circle_outline),
-                  tooltip: 'Menos noches',
-                  onPressed: _guardando || noches <= 1
-                      ? null
-                      : () => setState(() {
-                            _noches = noches - 1;
-                            _syncSalidaDesdeNoches();
-                          }),
-                ),
-                Expanded(
-                  child: Text(
-                    '$noches noche${noches == 1 ? '' : 's'}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  tooltip: 'Más noches',
-                  onPressed: _guardando
-                      ? null
-                      : () => setState(() {
-                            _noches = noches + 1;
-                            _syncSalidaDesdeNoches();
-                          }),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _bloqueSelector() {
-    const opciones = [1, 2, 3, 4, 6];
-    final valor = opciones.contains(_bloqueHoras) ? _bloqueHoras : 3;
-    return DropdownButtonFormField<int>(
-      initialValue: valor,
-      decoration: const InputDecoration(
-        labelText: 'Bloque',
-        border: OutlineInputBorder(),
-      ),
-      items: const [
-        DropdownMenuItem(value: 1, child: Text('1 hora')),
-        DropdownMenuItem(value: 2, child: Text('2 horas')),
-        DropdownMenuItem(value: 3, child: Text('3 horas (OP)')),
-        DropdownMenuItem(value: 4, child: Text('4 horas')),
-        DropdownMenuItem(value: 6, child: Text('6 horas')),
-      ],
-      onChanged:
-          _guardando ? null : (v) => setState(() => _bloqueHoras = v ?? 3),
-    );
-  }
-
-  Widget _seccionAcompanantes() {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _Seccion(titulo: 'Acompañantes ($_personas/$_capacidad)'),
-            ),
-            const SizedBox(width: 4),
-            TextButton.icon(
-              onPressed:
-                  _guardando || !_puedeAgregar ? null : _agregarAcompanante,
-              icon: const Icon(Icons.person_add_alt, size: 18),
-              label: const Text('Agregar'),
-            ),
-          ],
-        ),
-        if (_acompanantes.isEmpty)
-          Text('Sin acompañantes.',
-              style: TextStyle(color: scheme.outline, fontSize: 13)),
-        for (var i = 0; i < _acompanantes.length; i++)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_outline),
-            title: Text(_acompanantes[i].etiqueta),
-            subtitle: _acompanantes[i].numeroDocumento.isEmpty
-                ? null
-                : Text(_acompanantes[i].numeroDocumento),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: _guardando ? null : () => _editarAcompanante(i),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: _guardando
-                      ? null
-                      : () => setState(() => _acompanantes.removeAt(i)),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _seccionVehiculos() {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: _Seccion(titulo: 'Vehículos')),
-            const SizedBox(width: 4),
-            TextButton.icon(
-              onPressed: _guardando ? null : _agregarVehiculo,
-              icon: const Icon(Icons.directions_car, size: 18),
-              label: const Text('Agregar'),
-            ),
-          ],
-        ),
-        if (_vehiculos.isEmpty)
-          Text('Sin vehículos.',
-              style: TextStyle(color: scheme.outline, fontSize: 13)),
-        for (var i = 0; i < _vehiculos.length; i++)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.directions_car_outlined),
-            title: Text(_vehiculos[i].placa),
-            subtitle: (_vehiculos[i].modelo ?? '').isEmpty
-                ? null
-                : Text(_vehiculos[i].modelo!),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: _guardando ? null : () => _editarVehiculo(i),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: _guardando
-                      ? null
-                      : () => setState(() => _vehiculos.removeAt(i)),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Seccion extends StatelessWidget {
-  const _Seccion({required this.titulo});
-  final String titulo;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      titulo,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context)
-          .textTheme
-          .titleSmall
-          ?.copyWith(fontWeight: FontWeight.w600),
     );
   }
 }

@@ -19,6 +19,7 @@ class HabitacionGrid extends StatefulWidget {
     required this.onVerCuentas,
     this.onMoverReserva,
     this.deudaPorReserva = const {},
+    this.habitacionesConConsumo = const <int>{},
   });
 
   final List<Habitacion> habitaciones;
@@ -35,6 +36,10 @@ class HabitacionGrid extends StatefulWidget {
 
   /// Deuda pendiente por reserva, para resaltar la tarjeta en amarillo.
   final Map<int, double> deudaPorReserva;
+
+  /// IDs de habitaciones con una comanda POS abierta (huésped consumiendo en
+  /// el restaurante). Se muestra un icono en la tarjeta.
+  final Set<int> habitacionesConConsumo;
 
   @override
   State<HabitacionGrid> createState() => _HabitacionGridState();
@@ -91,6 +96,7 @@ class _HabitacionGridState extends State<HabitacionGrid> {
       onVerCuentas: () => widget.onVerCuentas(reserva),
       deudaPendiente:
           reserva == null ? null : widget.deudaPorReserva[reserva.id],
+      consumoPos: widget.habitacionesConConsumo.contains(hab.id),
     );
 
     final mover = widget.onMoverReserva;

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/habitacion_models.dart';
 import '../../../core/models/pos_models.dart';
+import '../../../core/utils/formato_moneda.dart';
 import '../../../core/utils/snack_copiable.dart';
 import '../data/pos_comanda_models.dart';
 import '../data/pos_providers.dart';
@@ -545,6 +546,83 @@ class _ComandaScreenState extends ConsumerState<ComandaScreen> {
       if (!mounted) return;
       final msg = ex is Exception ? (ex.toString().replaceFirst('Exception: ', '')) : '$ex';
       mostrarSnackCopiable(context, 'Error al cobrar: $msg', error: true);
+    } finally {
+      if (mounted) setState(() => _cobrando = false);
+    }
+  }
+
+  /// Deja la comanda como cuenta pendiente en Hostelería: descuenta inventario,
+  /// cierra la comanda sin crear venta y registra una deuda en
+  /// `hosteleria_cuentas` asociada a la reserva/ocupante de la habitación.
+  Future<void> _dejarCuentaPendiente() async {
+    if (_cobrando || !mounted) return;
+    if (widget.habitacion == null) {
+      _snack('Esta opción solo está disponible para habitaciones.', error: true);
+      return;
+    }
+    final habId = widget.habitacion!.id;
+    final itemsJson = [for (final i in _items) i.toJson()];
+    final total = _items.fold<double>(0, (s, i) => s + i.subtotal);
+
+    setState(() => _cobrando = true);
+    final repo = ref.read(posVentasRepoProvider)!;
+    final comandaId = _comandaId;
+    int? cuentaId;
+    try {
+      if (comandaId == null) {
+        // No hay comanda guardada aún: guardar primero y luego procesar
+        final nuevaComandaId = await repo.guardarComanda(
+          widget.sesion.sesionId,
+          itemsJson,
+          total,
+          habitacionId: habId,
+          usuarioId: widget.sesion.usuario.id,
+          habitaciones: _habitacionesTexto,
+        );
+        cuentaId = await repo.dejarComoCuentaPendiente(
+          comandaId: nuevaComandaId,
+          habitacionId: habId,
+          sesionId: widget.sesion.sesionId,
+          usuarioId: widget.sesion.usuario.id,
+          items: itemsJson,
+          total: total,
+        );
+      } else {
+        // Comanda ya guardada: procesar directamente
+        cuentaId = await repo.dejarComoCuentaPendiente(
+          comandaId: comandaId,
+          habitacionId: habId,
+          sesionId: widget.sesion.sesionId,
+          usuarioId: widget.sesion.usuario.id,
+          items: itemsJson,
+          total: total,
+        );
+      }
+
+      // Refrescar ocupación
+      ref.invalidate(habitacionesOcupadasProvider);
+      ref.invalidate(comandasActivasProvider);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+            'Cuenta pendiente creada (ID $cuentaId): ${formatoMoneda(total)} cargada a la habitación ${widget.habitacion!.numero}'),
+        backgroundColor: const Color(0xFF00695C),
+        duration: const Duration(seconds: 4),
+      ));
+
+      _comandaId = null;
+      _items.clear();
+      widget.onBack();
+    } on SesionCerradaError {
+      _salirPorSesionCerrada();
+    } catch (ex) {
+      if (!mounted) return;
+      final msg = ex is Exception
+          ? ex.toString().replaceFirst('Exception: ', '')
+          : '$ex';
+      mostrarSnackCopiable(context, 'Error al dejar cuenta pendiente: $msg',
+          error: true);
     } finally {
       if (mounted) setState(() => _cobrando = false);
     }
@@ -1940,6 +2018,35 @@ class _ComandaScreenState extends ConsumerState<ComandaScreen> {
               label: const Text('Guardar'),
             ),
           ),
+          // "Dejar como cuenta pendiente": solo para habitaciones con reserva ocupada
+          if (widget.habitacion != null) ...[
+            const SizedBox(width: 8),
+            Tooltip(
+              message:
+                  'Cargar el consumo a la cuenta del huésped en Hostelería '
+                  '(descuenta inventario, no genera venta)',
+              child: SizedBox(
+                height: PosResponsive.botonAltura(context),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF00695C), // teal oscuro
+                  ),
+                  onPressed: (tieneItems && !ocupado && widget.habitacion != null)
+                      ? _dejarCuentaPendiente
+                      : null,
+                  icon: _cobrando // reutiliza el mismo estado de loading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.account_balance_wallet_outlined),
+                  label: const Text('Cuenta pendiente'),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
           Tooltip(
             message: widget.sesion.puedeCobrar

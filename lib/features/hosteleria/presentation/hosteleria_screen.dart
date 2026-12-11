@@ -48,6 +48,9 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   /// Revalida el turno abierto y manda el heartbeat del participante.
   Timer? _relojTurno;
 
+  /// Refresca el indicador de consumo POS (comandas abiertas) del grid.
+  Timer? _relojPos;
+
   @override
   void initState() {
     super.initState();
@@ -64,12 +67,17 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
       if (!mounted) return;
       await ref.read(hostelSessionProvider.notifier).revalidarSesion();
     });
+    _relojPos = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      ref.invalidate(hostelComandasPosProvider);
+    });
   }
 
   @override
   void dispose() {
     _relojDia?.cancel();
     _relojTurno?.cancel();
+    _relojPos?.cancel();
     super.dispose();
   }
 
@@ -347,6 +355,7 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   Widget _vistaActual(
       BuildContext context, WidgetRef ref, HostelEstado estado) {
     final reservaDe = estado.reservasPorHabitacion;
+    final consumoPos = ref.watch(hostelComandasPosProvider);
     return HabitacionGrid(
       habitaciones: estado.habitaciones,
       reservasPorHabitacion: reservaDe,
@@ -357,6 +366,7 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
       onMoverReserva: (reserva, destino) =>
           _moverReserva(context, ref, reserva, destino),
       deudaPorReserva: estado.deudaPorReserva,
+      habitacionesConConsumo: consumoPos.maybeWhen(data: (s) => s, orElse: () => const <int>{}),
     );
   }
 
