@@ -71,16 +71,32 @@ Future<int> ensureTiposHabitacion(SqliteDbBackend db) async {
 /// nuevos, y no se sobrescriben nombres/requisitos configurados a mano.
 Future<int> ensureMetodosPago(SqliteDbBackend db) async {
   final filas = await db.executeSql(
-    'SELECT codigo FROM hosteleria_metodos_pago',
+    'SELECT codigo, requisitos FROM hosteleria_metodos_pago',
   );
-  final existentes = <String>{
+  final existentes = <String, String>{
     for (final fila in filas)
-      if (fila['codigo'] is String) fila['codigo'] as String,
+      if (fila['codigo'] is String)
+        fila['codigo'] as String: (fila['requisitos'] as String?) ?? '[]',
   };
 
   var insertados = 0;
   for (final metodo in MetodoPago.catalogo) {
-    if (existentes.contains(metodo.codigo)) continue;
+    final requisitosActuales = existentes[metodo.codigo];
+    if (requisitosActuales != null) {
+      // El Punto de Venta ya no pide referencia ni últimos 4 dígitos. Las
+      // bases que se sembraron con los requisitos viejos se actualizan aquí.
+      if (metodo.codigo == MetodoPago.puntoVentaBs) {
+        final nuevos = jsonEncode(metodo.requisitos);
+        if (requisitosActuales != nuevos) {
+          await db.executeCommand(
+            'UPDATE hosteleria_metodos_pago SET requisitos = \$1 '
+            'WHERE codigo = \$2',
+            params: [nuevos, metodo.codigo],
+          );
+        }
+      }
+      continue;
+    }
     await db.insert('hosteleria_metodos_pago', {
       'codigo': metodo.codigo,
       'nombre': metodo.nombre,

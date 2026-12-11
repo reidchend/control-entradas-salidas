@@ -96,10 +96,45 @@ void main() {
     expect(pagoMovil.esBs, isTrue);
     expect(pagoMovil.requisitos, contains(MetodoPagoRequisito.telefono));
 
+    // El Punto de Venta solo registra el monto: no pide referencia ni los
+    // últimos 4 dígitos de la tarjeta.
+    final puntoVenta =
+        metodos.singleWhere((m) => m.codigo == MetodoPago.puntoVentaBs);
+    expect(puntoVenta.requisitos, [MetodoPagoRequisito.montoRecibido]);
+
     // Es idempotente: una segunda siembra no duplica filas.
     expect(await ensureMetodosPago(backend), 0);
     expect(await backend.executeSql('SELECT id FROM hosteleria_metodos_pago'),
         hasLength(MetodoPago.catalogo.length));
+  });
+
+  test('el Punto de Venta actualiza requisitos viejos al sembrar la BD',
+      () async {
+    SqliteDbBackend.initFFI();
+    final dir = await Directory.systemTemp.createTemp('hostel_pv_');
+    final backend = SqliteDbBackend('${dir.path}/lycoris_pv.db');
+    await backend.open();
+    addTearDown(() async {
+      await backend.db.close();
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+
+    await ensureMetodosPago(backend);
+    // Simula una base sembrada antes del cambio: pedía referencia y últimos
+    // 4 dígitos para el Punto de Venta.
+    await backend.executeCommand(
+      'UPDATE hosteleria_metodos_pago SET requisitos = ? WHERE codigo = ?',
+      params: [
+        '["monto_recibido","referencia","ultimos_digitos"]',
+        MetodoPago.puntoVentaBs,
+      ],
+    );
+
+    await ensureMetodosPago(backend);
+    final metodos = await HosteleriaRepository(backend).cuentas.metodosPago();
+    final puntoVenta =
+        metodos.singleWhere((m) => m.codigo == MetodoPago.puntoVentaBs);
+    expect(puntoVenta.requisitos, [MetodoPagoRequisito.montoRecibido]);
   });
 
   test('la tasa de cambio local se guarda y se lee', () async {

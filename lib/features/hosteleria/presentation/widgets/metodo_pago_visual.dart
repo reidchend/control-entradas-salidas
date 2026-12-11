@@ -45,7 +45,7 @@ abstract final class MetodoPagoVisual {
         MetodoPago.pagoMovilBs =>
           'Pago Móvil en bolívares. Pide referencia, teléfono y banco.',
         MetodoPago.puntoVentaBs =>
-          'Punto de venta en bolívares. Pide referencia y últimos dígitos.',
+          'Punto de venta en bolívares. Solo se registra el monto cobrado.',
         MetodoPago.transferenciaBs =>
           'Transferencia en bolívares. Pide referencia, titular y banco.',
         _ => 'Cobro con este método.',

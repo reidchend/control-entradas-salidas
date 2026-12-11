@@ -153,6 +153,13 @@ CREATE TABLE IF NOT EXISTS public.hosteleria_metodos_pago (
 INSERT INTO public.hosteleria_metodos_pago (codigo, nombre, requisitos, activo)
 VALUES ('efectivo', 'Efectivo', '["monto_recibido"]', true)
 ON CONFLICT (codigo) DO NOTHING;
+
+-- El Punto de Venta solo registra el monto cobrado: no pide referencia ni
+-- últimos 4 dígitos de la tarjeta.
+UPDATE public.hosteleria_metodos_pago
+   SET requisitos = '["monto_recibido"]'
+ WHERE codigo = 'punto_venta_bs'
+   AND requisitos <> '["monto_recibido"]';
 ```
 
 Permisos (la tabla la crea `postgres`, no `control_app`):

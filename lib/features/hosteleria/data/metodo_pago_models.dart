@@ -107,11 +107,9 @@ class MetodoPago {
     MetodoPago(
       codigo: puntoVentaBs,
       nombre: 'Punto de Venta Bs',
-      requisitos: [
-        MetodoPagoRequisito.montoRecibido,
-        MetodoPagoRequisito.referencia,
-        MetodoPagoRequisito.ultimosDigitos,
-      ],
+      // El Punto de Venta se registra solo con el monto cobrado: no hace falta
+      // pedir número de referencia ni los últimos 4 dígitos de la tarjeta.
+      requisitos: [MetodoPagoRequisito.montoRecibido],
     ),
     MetodoPago(
       codigo: transferenciaBs,
