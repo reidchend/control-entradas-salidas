@@ -243,17 +243,121 @@ Resumido en `supabase/migrations/20261208000000_hosteleria_grupos.sql`,
 `supabase/migrations/20261208020000_hosteleria_grupos_color.sql`.
 **No ejecutar sin autorización** con el rol `postgres`.
 
-## 6. Verificación rápida
+## 6. Turnos compartidos y cierres de caja
+
+La hostelería usa el mismo modelo que el POS: **un solo turno abierto a la
+vez**, abierto por un recepcionista (aperturista) al que se unen los demás
+participantes con su PIN. Al cerrar se guarda el corte de caja y los cobros
+quedan etiquetados con el turno y el operador.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.hosteleria_sesiones (
+    id serial PRIMARY KEY,
+    usuario_id integer NOT NULL REFERENCES public.usuarios(id),
+    abierta_en text NOT NULL,
+    cerrada_en text,
+    caja_inicial numeric(12,2) NOT NULL DEFAULT 0,
+    caja_final numeric(12,2),
+    origen_apertura text DEFAULT 'pc',
+    cerrada_por_usuario_id integer REFERENCES public.usuarios(id),
+    sync_uuid text,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS public.hosteleria_turno_participantes (
+    id serial PRIMARY KEY,
+    sesion_id integer NOT NULL
+        REFERENCES public.hosteleria_sesiones(id) ON DELETE CASCADE,
+    usuario_id integer NOT NULL REFERENCES public.usuarios(id),
+    unido_en text NOT NULL,
+    ultima_actividad_en text,
+    salio_en text,
+    created_at text NOT NULL,
+    updated_at text,
+    UNIQUE (sesion_id, usuario_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.hosteleria_cierres (
+    id serial PRIMARY KEY,
+    sesion_id integer NOT NULL UNIQUE
+        REFERENCES public.hosteleria_sesiones(id) ON DELETE CASCADE,
+    usuario_id integer NOT NULL REFERENCES public.usuarios(id),
+    cerrado_por_usuario_id integer REFERENCES public.usuarios(id),
+    abierta_en text,
+    cerrada_en text,
+    caja_inicial numeric(12,2) NOT NULL DEFAULT 0,
+    total_cobrado numeric(12,2) NOT NULL DEFAULT 0,
+    caja_final numeric(12,2) NOT NULL DEFAULT 0,
+    reporte_simple_json text,
+    reporte_detallado_json text,
+    sync_uuid text,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz
+);
+
+ALTER TABLE public.hosteleria_pagos
+    ADD COLUMN IF NOT EXISTS sesion_id integer
+        REFERENCES public.hosteleria_sesiones(id),
+    ADD COLUMN IF NOT EXISTS usuario_id integer REFERENCES public.usuarios(id);
+
+-- Un solo turno abierto a la vez.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hosteleria_sesiones_turno_unico_abierto
+    ON public.hosteleria_sesiones ((1))
+    WHERE cerrada_en IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_hosteleria_sesiones_abierta
+    ON public.hosteleria_sesiones(cerrada_en);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_turno_participantes_sesion
+    ON public.hosteleria_turno_participantes(sesion_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_cierres_sesion
+    ON public.hosteleria_cierres(sesion_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_sesion
+    ON public.hosteleria_pagos(sesion_id);
+CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_usuario
+    ON public.hosteleria_pagos(usuario_id);
+```
+
+Permisos (las tablas las crea `postgres`):
+
+```sql
+ALTER TABLE public.hosteleria_sesiones OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_sesiones_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_sesiones TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_sesiones_id_seq TO control_app;
+
+ALTER TABLE public.hosteleria_turno_participantes OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_turno_participantes_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_turno_participantes TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_turno_participantes_id_seq TO control_app;
+
+ALTER TABLE public.hosteleria_cierres OWNER TO control_app;
+ALTER SEQUENCE public.hosteleria_cierres_id_seq OWNER TO control_app;
+GRANT ALL ON TABLE public.hosteleria_cierres TO control_app;
+GRANT ALL ON SEQUENCE public.hosteleria_cierres_id_seq TO control_app;
+```
+
+Resumido en `supabase/migrations/20261212000000_hosteleria_turnos.sql`.
+**No ejecutar sin autorización** con el rol `postgres`.
+
+Mientras esta migración no esté aplicada, la app funciona en **modo legado**:
+el login valida el PIN y opera sin turno/caja, y los cobros no se etiquetan
+con `sesion_id`/`usuario_id`. El envío del reporte de cierre por WhatsApp
+queda desactivado por ahora; el texto se genera y se puede copiar.
+
+## 7. Verificación rápida
 
 ```sql
 SELECT id, nombre, capacidad, costo FROM public.tipos_habitacion ORDER BY id;
 SELECT count(*) FROM public.hosteleria_cuentas;
+SELECT count(*) FROM public.hosteleria_sesiones WHERE cerrada_en IS NULL;
 SELECT tablename, tableowner FROM pg_tables WHERE tablename IN (
-  'hosteleria_cuentas', 'hosteleria_metodos_pago'
+  'hosteleria_cuentas', 'hosteleria_metodos_pago',
+  'hosteleria_sesiones', 'hosteleria_turno_participantes', 'hosteleria_cierres'
 );
 SELECT codigo, nombre, requisitos FROM public.hosteleria_metodos_pago;
 ```
 
-Esperado: 6 filas con costos 20/25/35/30/40/50, la tabla de cuentas vacía, una
-fila `efectivo` con `["monto_recibido"]` y `tableowner = control_app` en ambas
-tablas nuevas.
+Esperado: 6 filas con costos 20/25/35/30/40/50, la tabla de cuentas vacía,
+**como máximo un turno abierto**, una fila `efectivo` con `["monto_recibido"]` y
+`tableowner = control_app` en todas las tablas nuevas.

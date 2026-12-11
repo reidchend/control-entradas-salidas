@@ -217,10 +217,17 @@ class PagoCheckin {
     this.pagarDeudasAnteriores = false,
     this.cuentaIds,
     this.lineas = const [],
+    this.sesionId,
+    this.usuarioId,
   });
 
   final String metodo;
   final double montoRecibido;
+
+  /// Turno y operador que registran el cobro. Si se omiten, el repositorio usa
+  /// la sesión activa ([HostelTurnoSesion]); permiten fijarlos en pruebas.
+  final int? sesionId;
+  final int? usuarioId;
 
   /// Aplica el saldo a favor de estancias anteriores al costo de esta.
   final bool usarSaldoFavor;

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/hosteleria_models.dart';
 import '../../../core/models/pos_models.dart';
+import '../data/hostel_reporte_cierre_texto.dart';
 import '../data/hostel_session.dart';
 import '../data/hostel_db_notifier.dart';
 import '../data/hostel_timeline_providers.dart';
@@ -13,6 +14,8 @@ import 'dialogs/habitacion_detalle_dialog.dart';
 import 'dialogs/cuenta_nueva_dialog.dart';
 import 'dialogs/cuentas_cliente_dialog.dart';
 import 'dialogs/checkin_reserva_dialog.dart';
+import 'dialogs/hostel_cierre_turno_dialog.dart';
+import 'dialogs/hostel_reporte_generado_dialog.dart';
 import 'dialogs/nueva_reserva_dialog.dart';
 import 'hosteleria_config_screen.dart';
 import 'widgets/cuentas_panel.dart';
@@ -42,6 +45,9 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   Timer? _relojDia;
   DateTime _hoy = DateTime.now();
 
+  /// Revalida el turno abierto y manda el heartbeat del participante.
+  Timer? _relojTurno;
+
   @override
   void initState() {
     super.initState();
@@ -54,11 +60,16 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
         if (mounted) setState(() {});
       }
     });
+    _relojTurno = Timer.periodic(const Duration(minutes: 1), (_) async {
+      if (!mounted) return;
+      await ref.read(hostelSessionProvider.notifier).revalidarSesion();
+    });
   }
 
   @override
   void dispose() {
     _relojDia?.cancel();
+    _relojTurno?.cancel();
     super.dispose();
   }
 
@@ -114,6 +125,38 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
     ref.invalidate(hostelEstadoProvider);
     ref.invalidate(hostelReservasRangoProvider);
     ref.invalidate(hostelResumenesCuentasProvider);
+    ref.invalidate(hostelTurnoAbiertoProvider);
+    ref.invalidate(hostelUsuariosEnTurnoProvider);
+  }
+
+  /// Cierra el turno actual: genera el corte, pide confirmación, lo persiste y
+  /// muestra el reporte generado (el envío por WhatsApp está desactivado).
+  Future<void> _cerrarTurno(BuildContext context, WidgetRef ref) async {
+    final sesion = ref.read(hostelSessionProvider);
+    final repo = ref.read(hostelTurnosRepoProvider);
+    if (sesion == null || !sesion.tieneTurno || repo == null) return;
+    try {
+      final cierre = await repo.generarCierre(
+        sesion.sesionId,
+        cerradoPorId: sesion.usuario.id,
+        cerradoPorNombre: sesion.usuario.nombre,
+      );
+      if (!context.mounted) return;
+      final confirmar = await showHostelCierreTurnoDialog(context, cierre);
+      if (!confirmar || !context.mounted) return;
+      await ref.read(hostelSessionProvider.notifier).finalizarTurno(cierre);
+      if (!context.mounted) return;
+      await showHostelReporteGeneradoDialog(
+        context,
+        hostelReporteCierreTexto(cierre),
+      );
+      _invalidar(ref);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo cerrar el turno: $e')),
+      );
+    }
   }
 
   /// Clic derecho en una tarjeta: abre la cuenta del titular de la estancia.
@@ -183,13 +226,19 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
       body: Column(
         children: [
           HostelTopBar(
-            nombreOperador: sesion?.nombre ?? '',
+            nombreOperador: sesion?.usuario.nombre ?? '',
+            turnoId: sesion?.sesionId,
+            aperturistaNombre: sesion?.aperturistaNombre,
             seccion: _seccion,
             onSeccionChanged: (i) => setState(() => _seccion = i),
             onSync: () => _invalidar(ref),
-            onLogout: () =>
-                ref.read(hostelSessionProvider.notifier).cerrarSesion(),
-            onConfig: (sesion?.esAdmin ?? false)
+            onCerrarTurno: (sesion?.puedeCerrarTurno ?? false)
+                ? () => _cerrarTurno(context, ref)
+                : null,
+            onLogout: () => ref
+                .read(hostelSessionProvider.notifier)
+                .salirDelTurno(),
+            onConfig: (sesion?.usuario.esAdmin ?? false)
                 ? () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const HosteleriaConfigScreen(),

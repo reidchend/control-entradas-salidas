@@ -6,18 +6,25 @@ import '../../../../core/models/usuario.dart';
 import '../../data/hostel_session.dart';
 
 /// Diálogo de PIN del login de Hostelería.
+///
+/// [sesionId] permite unirse a un turno concreto desde la vista de Turnos; si
+/// se omite, la sesión se une al turno abierto o abre uno nuevo.
 Future<HostelLoginResult?> showHostelPinDialog(
-    BuildContext context, Usuario usuario) async {
+  BuildContext context,
+  Usuario usuario, {
+  int? sesionId,
+}) async {
   return await showDialog<HostelLoginResult>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _HostelPinDialog(usuario: usuario),
+    builder: (_) => _HostelPinDialog(usuario: usuario, sesionId: sesionId),
   );
 }
 
 class _HostelPinDialog extends ConsumerStatefulWidget {
-  const _HostelPinDialog({required this.usuario});
+  const _HostelPinDialog({required this.usuario, this.sesionId});
   final Usuario usuario;
+  final int? sesionId;
 
   @override
   ConsumerState<_HostelPinDialog> createState() => _HostelPinDialogState();
@@ -46,7 +53,7 @@ class _HostelPinDialogState extends ConsumerState<_HostelPinDialog> {
     if (pin.isEmpty) return;
     final result = await ref
         .read(hostelSessionProvider.notifier)
-        .iniciarSesion(widget.usuario, pin: pin);
+        .iniciarSesion(widget.usuario, pin: pin, sesionId: widget.sesionId);
     if (!mounted) return;
     if (result == HostelLoginResult.pinIncorrecto) {
       setState(() {

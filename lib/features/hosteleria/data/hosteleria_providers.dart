@@ -11,6 +11,8 @@ import 'grupo_models.dart';
 import 'hostel_cuentas_repository.dart';
 import 'hostel_db_notifier.dart';
 import 'hostel_postgres_backend.dart';
+import 'hostel_turno_models.dart';
+import 'hostel_turnos_repository.dart';
 import 'metodo_pago_models.dart';
 import 'hosteleria_repository.dart';
 
@@ -36,6 +38,33 @@ final hostelCuentasRepoProvider = Provider<HostelCuentasRepository?>((ref) {
   final backend = ref.watch(hostelDbBackendProvider);
   if (backend == null) return null;
   return HostelCuentasRepository(backend);
+});
+
+/// Repositorio de turnos compartidos y cierres de caja de Hostelería.
+final hostelTurnosRepoProvider = Provider<HostelTurnosRepository?>((ref) {
+  final backend = ref.watch(hostelDbBackendProvider);
+  if (backend == null) return null;
+  return HostelTurnosRepository(backend);
+});
+
+/// Turno abierto actual con aperturista, participantes y totales.
+/// `null` = no hay turno abierto (o la base aún no tiene el DDL de turnos).
+final hostelTurnoAbiertoProvider =
+    FutureProvider.autoDispose<HostelTurnoAbierto?>((ref) async {
+  final repo = ref.watch(hostelTurnosRepoProvider);
+  if (repo == null) return null;
+  try {
+    return await repo.getTurnoAbiertoDetalle();
+  } catch (_) {
+    return null;
+  }
+});
+
+/// IDs de los usuarios dentro del turno abierto, para marcarlos en el login.
+final hostelUsuariosEnTurnoProvider =
+    FutureProvider.autoDispose<Set<int>>((ref) async {
+  final turno = await ref.watch(hostelTurnoAbiertoProvider.future);
+  return turno?.usuariosEnTurno ?? <int>{};
 });
 
 /// Tipos de habitación con capacidad y costo (catálogo local del módulo).

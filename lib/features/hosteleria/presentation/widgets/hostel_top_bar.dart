@@ -13,6 +13,9 @@ class HostelTopBar extends ConsumerWidget {
     required this.onSync,
     required this.onLogout,
     this.onConfig,
+    this.onCerrarTurno,
+    this.turnoId,
+    this.aperturistaNombre,
     this.seccion = 0,
     this.onSeccionChanged,
   });
@@ -24,6 +27,15 @@ class HostelTopBar extends ConsumerWidget {
   /// Si no es nulo, muestra el botón de Configuración (solo administradores).
   final VoidCallback? onConfig;
 
+  /// Si no es nulo, muestra el botón para cerrar el turno (solo aperturista).
+  final VoidCallback? onCerrarTurno;
+
+  /// Turno compartido activo (0 o null = modo legado sin turno).
+  final int? turnoId;
+
+  /// Quién abrió el turno, para mostrarlo en el subtítulo.
+  final String? aperturistaNombre;
+
   /// Selector compacto de sección (0 = habitaciones, 1 = cuentas,
   /// 2 = grupos). Se integra en la barra para no quitarle altura al grid.
   final int seccion;
@@ -32,6 +44,10 @@ class HostelTopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final modo = ref.watch(themeControllerProvider);
+    final subtitulo = [
+      nombreOperador.isEmpty ? 'Recepción' : 'Recepción · $nombreOperador',
+      if (turnoId != null && turnoId! > 0) 'Turno #$turnoId',
+    ].join(' · ');
 
     return Container(
       decoration: BoxDecoration(
@@ -70,9 +86,7 @@ class HostelTopBar extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  nombreOperador.isEmpty
-                      ? 'Recepción'
-                      : 'Recepción · $nombreOperador',
+                  subtitulo,
                   style: TextStyle(
                     fontSize: 12,
                     color: appColor(context, 'header_subtitle'),
@@ -132,10 +146,19 @@ class HostelTopBar extends ConsumerWidget {
               tooltip: 'Configuración',
               onPressed: onConfig,
             ),
+          if (onCerrarTurno != null)
+            IconButton(
+              icon: const Icon(Icons.lock_clock),
+              color: appColor(context, 'header_subtitle'),
+              tooltip: aperturistaNombre == null || aperturistaNombre!.isEmpty
+                  ? 'Cerrar turno'
+                  : 'Cerrar turno (abrió $aperturistaNombre)',
+              onPressed: onCerrarTurno,
+            ),
           IconButton(
             icon: const Icon(Icons.logout),
             color: appColor(context, 'header_subtitle'),
-            tooltip: 'Cerrar sesión',
+            tooltip: 'Salir / cambiar usuario',
             onPressed: onLogout,
           ),
         ],

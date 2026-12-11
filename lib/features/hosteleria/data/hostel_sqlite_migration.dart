@@ -85,6 +85,55 @@ const List<String> _tablasNuevas = [
       creado_en TEXT
   );
   ''',
+  // Turnos compartidos y cierres (mismo modelo que el POS).
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_sesiones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      usuario_id INTEGER NOT NULL,
+      abierta_en TEXT NOT NULL,
+      cerrada_en TEXT,
+      caja_inicial REAL NOT NULL DEFAULT 0,
+      caja_final REAL,
+      origen_apertura TEXT DEFAULT 'pc',
+      cerrada_por_usuario_id INTEGER,
+      sync_uuid TEXT,
+      created_at TEXT,
+      updated_at TEXT
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_turno_participantes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sesion_id INTEGER NOT NULL,
+      usuario_id INTEGER NOT NULL,
+      unido_en TEXT,
+      ultima_actividad_en TEXT,
+      salio_en TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      UNIQUE (sesion_id, usuario_id),
+      FOREIGN KEY (sesion_id) REFERENCES hosteleria_sesiones(id)
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_cierres (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sesion_id INTEGER NOT NULL UNIQUE,
+      usuario_id INTEGER NOT NULL,
+      cerrado_por_usuario_id INTEGER,
+      abierta_en TEXT,
+      cerrada_en TEXT,
+      caja_inicial REAL NOT NULL DEFAULT 0,
+      total_cobrado REAL NOT NULL DEFAULT 0,
+      caja_final REAL NOT NULL DEFAULT 0,
+      reporte_simple_json TEXT,
+      reporte_detallado_json TEXT,
+      sync_uuid TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (sesion_id) REFERENCES hosteleria_sesiones(id)
+  );
+  ''',
   '''
   CREATE TABLE IF NOT EXISTS hosteleria_settings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -183,6 +232,16 @@ const List<({String tabla, String columna, String ddl})> _migracionesColumnas =
     columna: 'lider_huesped_id',
     ddl: 'ALTER TABLE hosteleria_grupos ADD COLUMN lider_huesped_id INTEGER',
   ),
+  (
+    tabla: 'hosteleria_pagos',
+    columna: 'sesion_id',
+    ddl: 'ALTER TABLE hosteleria_pagos ADD COLUMN sesion_id INTEGER',
+  ),
+  (
+    tabla: 'hosteleria_pagos',
+    columna: 'usuario_id',
+    ddl: 'ALTER TABLE hosteleria_pagos ADD COLUMN usuario_id INTEGER',
+  ),
 ];
 
 /// Crea las tablas/columnas nuevas sin tocar los datos existentes.
@@ -200,6 +259,27 @@ Future<void> migrarEsquemaSqlite(Database db) async {
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo '
     'ON hosteleria_reservas(grupo_id)',
+  );
+  // Un solo turno abierto a la vez.
+  await db.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_hosteleria_sesiones_unica_abierta '
+    'ON hosteleria_sesiones(cerrada_en) WHERE cerrada_en IS NULL',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_hosteleria_turno_participantes_sesion '
+    'ON hosteleria_turno_participantes(sesion_id)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_hosteleria_cierres_sesion '
+    'ON hosteleria_cierres(sesion_id)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_sesion '
+    'ON hosteleria_pagos(sesion_id)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_usuario '
+    'ON hosteleria_pagos(usuario_id)',
   );
 
   // Backfill idempotente: las bases viejas only tienen `monto` (que ya fue

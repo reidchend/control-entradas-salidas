@@ -115,6 +115,57 @@ final List<String> hosteleriaSqliteSchema = [
   );
   ''',
   // -------------------------------------------------------------------
+  // Turnos compartidos y cierres de caja (mismo modelo que el POS).
+  // -------------------------------------------------------------------
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_sesiones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      usuario_id INTEGER NOT NULL,
+      abierta_en TEXT NOT NULL,
+      cerrada_en TEXT,
+      caja_inicial REAL NOT NULL DEFAULT 0,
+      caja_final REAL,
+      origen_apertura TEXT DEFAULT 'pc',
+      cerrada_por_usuario_id INTEGER,
+      sync_uuid TEXT,
+      created_at TEXT,
+      updated_at TEXT
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_turno_participantes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sesion_id INTEGER NOT NULL,
+      usuario_id INTEGER NOT NULL,
+      unido_en TEXT,
+      ultima_actividad_en TEXT,
+      salio_en TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      UNIQUE (sesion_id, usuario_id),
+      FOREIGN KEY (sesion_id) REFERENCES hosteleria_sesiones(id)
+  );
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS hosteleria_cierres (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sesion_id INTEGER NOT NULL UNIQUE,
+      usuario_id INTEGER NOT NULL,
+      cerrado_por_usuario_id INTEGER,
+      abierta_en TEXT,
+      cerrada_en TEXT,
+      caja_inicial REAL NOT NULL DEFAULT 0,
+      total_cobrado REAL NOT NULL DEFAULT 0,
+      caja_final REAL NOT NULL DEFAULT 0,
+      reporte_simple_json TEXT,
+      reporte_detallado_json TEXT,
+      sync_uuid TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (sesion_id) REFERENCES hosteleria_sesiones(id)
+  );
+  ''',
+  // -------------------------------------------------------------------
   // Libro ligero: pagos (operaciones) y asientos (debe / haber).
   // Los pagos se crean primero porque los asientos los referencian.
   // -------------------------------------------------------------------
@@ -123,6 +174,9 @@ final List<String> hosteleriaSqliteSchema = [
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       huesped_id INTEGER NOT NULL,
       reserva_id INTEGER,
+      -- Turno y operador que registraron el cobro (NULL en pagos viejos).
+      sesion_id INTEGER,
+      usuario_id INTEGER,
       metodo TEXT NOT NULL,
       -- Total aplicado: efectivo recibido + saldo a favor usado.
       monto REAL NOT NULL DEFAULT 0,
@@ -210,6 +264,12 @@ final List<String> hosteleriaSqliteSchema = [
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reservas_grupo ON hosteleria_reservas(grupo_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_reserva_personas_reserva ON hosteleria_reserva_personas(reserva_id);',
   'CREATE INDEX IF NOT EXISTS idx_hosteleria_vehiculos_reserva ON hosteleria_vehiculos(reserva_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_sesiones_abierta ON hosteleria_sesiones(cerrada_en);',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_hosteleria_sesiones_unica_abierta ON hosteleria_sesiones(cerrada_en) WHERE cerrada_en IS NULL;',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_turno_participantes_sesion ON hosteleria_turno_participantes(sesion_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_cierres_sesion ON hosteleria_cierres(sesion_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_sesion ON hosteleria_pagos(sesion_id);',
+  'CREATE INDEX IF NOT EXISTS idx_hosteleria_pagos_usuario ON hosteleria_pagos(usuario_id);',
   // -------------------------------------------------------------------
   // Usuarios locales de recepción (para login sin Postgres en modo pruebas)
   // -------------------------------------------------------------------

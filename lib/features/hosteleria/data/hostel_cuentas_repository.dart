@@ -8,6 +8,7 @@ library;
 import '../../../core/models/hosteleria_models.dart';
 import 'cuenta_models.dart';
 import 'hostel_db_backend.dart';
+import 'hostel_turno_models.dart';
 import 'metodo_pago_models.dart';
 
 class HostelCuentasRepository {
@@ -407,6 +408,7 @@ class HostelCuentasRepository {
       final pagoId = await tx.insert('hosteleria_pagos', {
         'huesped_id': huespedId,
         if (reservaEfectiva != null) 'reserva_id': reservaEfectiva,
+        ..._camposTurno(),
         'metodo': MetodoPago.efectivo,
         'monto': entregar,
         'monto_efectivo': entregar,
@@ -649,6 +651,7 @@ class HostelCuentasRepository {
           final pagoId = await tx.insert('hosteleria_pagos', {
             'huesped_id': entry.key,
             if (reservaId != null) 'reserva_id': reservaId,
+            ..._camposTurno(pago: pago),
             'metodo': linea.metodo,
             'monto': monto,
             'monto_efectivo': monto,
@@ -712,6 +715,7 @@ class HostelCuentasRepository {
         final pagoId = await tx.insert('hosteleria_pagos', {
           'huesped_id': huespedId,
           if (reservaId != null) 'reserva_id': reservaId,
+          ..._camposTurno(pago: pago),
           'metodo': ultimoMetodo,
           'monto': exceso,
           'monto_efectivo': exceso,
@@ -859,6 +863,7 @@ class HostelCuentasRepository {
     final pagoId = await tx.insert('hosteleria_pagos', {
       'huesped_id': huesped,
       if (reserva != null) 'reserva_id': reserva,
+      ..._camposTurno(pago: pago),
       'metodo': pago.metodo,
       'monto': totalRecibido,
       'monto_efectivo': pago.montoRecibido,
@@ -959,6 +964,7 @@ class HostelCuentasRepository {
     final pagoId = await tx.insert('hosteleria_pagos', {
       'huesped_id': huespedId,
       if (reservaId != null) 'reserva_id': reservaId,
+      ..._camposTurno(pago: pago),
       'metodo': pago.metodo,
       'monto': pago.montoRecibido,
       'monto_efectivo': pago.montoRecibido,
@@ -987,6 +993,20 @@ class HostelCuentasRepository {
       exceso: pago.montoRecibido,
       favorUsado: 0.0,
     );
+  }
+
+  /// Etiqueta el pago con el turno y el operador actuales.
+  ///
+  /// Se usan los valores del [pago] cuando vienen fijados (pruebas o cobros
+  /// diferidos) y, si no, el turno activo registrado por la sesión. Si no hay
+  /// turno, los campos se omiten para no romper bases viejas.
+  Map<String, dynamic> _camposTurno({PagoCheckin? pago}) {
+    final sesionId = pago?.sesionId ?? HostelTurnoSesion.sesionId;
+    final usuarioId = pago?.usuarioId ?? HostelTurnoSesion.usuarioId;
+    return {
+      if (sesionId != null) 'sesion_id': sesionId,
+      if (usuarioId != null) 'usuario_id': usuarioId,
+    };
   }
 
   String _notasDeLinea(LineaPago linea, {double favorUsado = 0}) {

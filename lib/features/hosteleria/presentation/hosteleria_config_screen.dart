@@ -19,7 +19,7 @@ class HosteleriaConfigScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sesion = ref.watch(hostelSessionProvider);
-    final esAdmin = sesion?.esAdmin ?? false;
+    final esAdmin = sesion?.usuario.esAdmin ?? false;
 
     return DefaultTabController(
       length: 5,

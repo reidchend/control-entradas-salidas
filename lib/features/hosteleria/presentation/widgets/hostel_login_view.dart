@@ -1,17 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/data/postgres_guard.dart';
-import '../../../../core/models/usuario.dart';
 import '../../../../core/updater/auto_update_checker.dart';
 import '../../../configuracion/presentation/dialogs/db_config_dialog.dart';
-import '../../../configuracion/presentation/widgets/bd_no_disponible.dart';
-import '../../../pos/presentation/widgets/usuario_card.dart';
 import '../../data/hostel_session.dart';
 import '../../data/hosteleria_providers.dart';
-import '../dialogs/hostel_pin_dialog.dart';
+import 'hostel_personal_panel.dart';
+import 'hostel_turnos_panel.dart';
 
-/// Login de Hostelería: grid de recepcionistas + PIN (estilo POS, sin caja).
+/// Login de Hostelería: pestañas **Personal** (elegir recepcionista y
+/// abrir/unirse al turno) y **Turnos** (turno abierto e historial), igual que
+/// el POS.
 class HostelLoginView extends ConsumerStatefulWidget {
   const HostelLoginView({super.key});
 
@@ -19,121 +20,85 @@ class HostelLoginView extends ConsumerStatefulWidget {
   ConsumerState<HostelLoginView> createState() => _HostelLoginViewState();
 }
 
-class _HostelLoginViewState extends ConsumerState<HostelLoginView> {
-  int? _selectedId;
+class _HostelLoginViewState extends ConsumerState<HostelLoginView>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  Timer? _refresh;
 
-  Future<void> _login(Usuario u) async {
-    if (u.pinHash != null && u.pinHash!.isNotEmpty) {
-      final result = await showHostelPinDialog(context, u);
-      if (result != HostelLoginResult.ok) {
-        if (mounted) ref.invalidate(hostelUsuariosProvider);
-      }
-      return;
-    }
-    await ref.read(hostelSessionProvider.notifier).iniciarSesion(u);
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+    // Mantiene fresco el turno abierto mientras se está en el login: si otra
+    // terminal lo abre o lo cierra, las tarjetas se actualizan sin refrescar
+    // a mano.
+    _refresh = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted) return;
+      ref.invalidate(hostelTurnoAbiertoProvider);
+      ref.invalidate(hostelUsuariosEnTurnoProvider);
+    });
+    // Aviso dejado por la revalidación (p. ej. el turno se cerró en otra
+    // terminal). Se muestra una sola vez al llegar al login.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final aviso = ref.read(avisoHostelSesionProvider);
+      if (aviso == null) return;
+      ref.read(avisoHostelSesionProvider.notifier).state = null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(aviso)),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    _tabs.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final usuarios = ref.watch(hostelUsuariosProvider);
-    final estadoBd = ref.watch(estadoBdProvider);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lycoris Hosteleria'),
+        leading: Image.asset(
+          'assets/icono_morado.png',
+          width: 30,
+          height: 30,
+          fit: BoxFit.cover,
+        ),
         actions: [
+          // Siempre disponible: con la base caída o sin configurar es la
+          // única forma de llegar al panel de conexión sin pasar por el login.
           IconButton(
             tooltip: 'Configurar conexión',
             onPressed: () => showDbConfigDialog(context),
             icon: const Icon(Icons.settings_ethernet),
           ),
         ],
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [
+            Tab(icon: Icon(Icons.people_outline), text: 'Personal'),
+            Tab(icon: Icon(Icons.storefront_outlined), text: 'Turnos'),
+          ],
+        ),
       ),
       body: Stack(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Image.asset(
-                        "assets/icono_morado.png",
-                        width: 40,
-                        height: 40,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Center(
-                    child: Text(
-                      'Seleccione el recepcionista',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  usuarios.when(
-                    loading: () => estadoBd == EstadoBd.conectando
-                        ? const Center(child: CircularProgressIndicator())
-                        : const Center(child: BdNoDisponible()),
-                    error: (e, _) => const Center(child: BdNoDisponible()),
-                    data: (lista) => lista.isEmpty
-                        ? _sinRecepcionistas(scheme)
-                        : Column(
-                            children: [
-                              for (final u in lista) ...[
-                                UsuarioCard(
-                                  usuario: u,
-                                  selected: u.id == _selectedId,
-                                  onTap: () {
-                                    setState(() => _selectedId = u.id);
-                                    _login(u);
-                                  },
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                            ],
-                          ),
-                  ),
-                ],
-              ),
-            ),
+          TabBarView(
+            controller: _tabs,
+            children: [
+              const HostelPersonalPanel(),
+              HostelTurnosPanel(onIrAPersonal: () => _tabs.animateTo(0)),
+            ],
           ),
           const Align(
             alignment: Alignment.topRight,
             child: AutoUpdateChecker(),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _sinRecepcionistas(ColorScheme scheme) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            const Icon(Icons.person_off_outlined, size: 48),
-            const SizedBox(height: 8),
-            const Text('No hay recepcionistas con acceso',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(
-              'Asigne el módulo Hostelería a un usuario desde la '
-              'administración de usuarios (Configuración).',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
-          ],
-        ),
       ),
     );
   }
