@@ -51,10 +51,15 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
   /// Refresca el indicador de consumo POS (comandas abiertas) del grid.
   Timer? _relojPos;
 
+  /// Evita usar [ref] después de que el widget empiece a disponerse.
+  /// Se marca true al inicio de [dispose], antes de cancelar timers.
+  bool _disposed = false;
+
   @override
   void initState() {
     super.initState();
     _relojDia = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_disposed) return;
       final ahora = DateTime.now();
       if (ahora.year != _hoy.year ||
           ahora.month != _hoy.month ||
@@ -64,17 +69,18 @@ class _HosteleriaScreenState extends ConsumerState<HosteleriaScreen> {
       }
     });
     _relojTurno = Timer.periodic(const Duration(minutes: 1), (_) async {
-      if (!mounted) return;
+      if (_disposed || !mounted) return;
       await ref.read(hostelSessionProvider.notifier).revalidarSesion();
     });
     _relojPos = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!mounted) return;
+      if (_disposed || !mounted) return;
       ref.invalidate(hostelComandasPosProvider);
     });
   }
 
   @override
   void dispose() {
+    _disposed = true; // Marcar ANTES de cancelar timers para evitar race conditions
     _relojDia?.cancel();
     _relojTurno?.cancel();
     _relojPos?.cancel();

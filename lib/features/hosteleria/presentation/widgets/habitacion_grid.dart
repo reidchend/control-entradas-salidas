@@ -47,18 +47,23 @@ class HabitacionGrid extends StatefulWidget {
 
 class _HabitacionGridState extends State<HabitacionGrid> {
   Timer? _ticker;
+  bool _disposed = false;
 
   @override
   void initState() {
     super.initState();
     _ticker = Timer.periodic(
       const Duration(minutes: 1),
-      (_) => mounted ? setState(() {}) : null,
+      (_) {
+        if (_disposed) return;
+        if (mounted) setState(() {});
+      },
     );
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _ticker?.cancel();
     super.dispose();
   }
