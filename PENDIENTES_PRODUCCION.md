@@ -345,7 +345,27 @@ el login valida el PIN y opera sin turno/caja, y los cobros no se etiquetan
 con `sesion_id`/`usuario_id`. El envío del reporte de cierre por WhatsApp
 queda desactivado por ahora; el texto se genera y se puede copiar.
 
-## 7. Verificación rápida
+## 7. Etiqueta de habitaciones en comandas POS (integración POS ↔ Hostelería)
+
+La columna `habitacion_id` (INTEGER) ya existe en `pos_comandas` y `pos_ventas`
+y la usa la integración POS → Hostelería para buscar la reserva `ocupada` y
+cargar la deuda al huésped. Esta migración agrega la columna `habitaciones`
+(TEXT) opcional para guardar una etiqueta legible que se muestra en el
+encabezado de la comanda y en el ticket (`'Particular'`, `'101, 103'`, etc.).
+
+```sql
+-- Etiqueta de habitaciones en comandas del POS (texto legible para tickets/encabezado)
+ALTER TABLE pos_comandas
+    ADD COLUMN IF NOT EXISTS habitaciones TEXT;
+```
+
+Archivo: `supabase/migrations/20261114000000_pos_comandas_habitaciones.sql`.
+**No ejecutar sin autorización** con el rol `postgres`.
+
+> Si la migración no se aplica, el POS la omite y avisa por `onAviso`; la
+> integración POS→Hostelería sigue funcionando porque usa `habitacion_id`.
+
+## 8. Verificación rápida
 
 ```sql
 SELECT id, nombre, capacidad, costo FROM public.tipos_habitacion ORDER BY id;
@@ -356,8 +376,12 @@ SELECT tablename, tableowner FROM pg_tables WHERE tablename IN (
   'hosteleria_sesiones', 'hosteleria_turno_participantes', 'hosteleria_cierres'
 );
 SELECT codigo, nombre, requisitos FROM public.hosteleria_metodos_pago;
+-- Verificar columna habitaciones en pos_comandas (integración POS→Hostelería)
+SELECT column_name, data_type FROM information_schema.columns
+WHERE table_name = 'pos_comandas' AND column_name = 'habitaciones';
 ```
 
 Esperado: 6 filas con costos 20/25/35/30/40/50, la tabla de cuentas vacía,
-**como máximo un turno abierto**, una fila `efectivo` con `["monto_recibido"]` y
-`tableowner = control_app` en todas las tablas nuevas.
+**como máximo un turno abierto**, una fila `efectivo` con `["monto_recibido"]`,
+`tableowner = control_app` en todas las tablas nuevas, y la columna
+`pos_comandas.habitaciones` con tipo `text`.
